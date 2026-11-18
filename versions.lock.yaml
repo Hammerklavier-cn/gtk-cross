@@ -278,6 +278,10 @@ xcb-proto:
   sha256: 2c1bacd2110f4799f74de6ebb714b94cf6f80fb112316b1219480fd22562148c
   url: https://www.x.org/releases/individual/proto/xcb-proto-1.17.0.tar.xz
   version: 1.17.0
+xdgmime:
+  sha256: 6686d8ac9d47a48cbd22d35fb175f7d483df67078a477006a925806ad9aa07f5
+  url: https://gitlab.freedesktop.org/xdg/xdgmime/-/archive/a3d6162494270676fdfeb923cb0900517c4bd72f/xdgmime-a3d6162494270676fdfeb923cb0900517c4bd72f.tar.gz
+  version: a3d61624
 xorgproto:
   sha256: f9bfe4a9ed8c8ab9d2a3b0d49797f046052dadd06b7a8b45dbffaffb137e8290
   url: https://www.x.org/releases/individual/proto/xorgproto-2026.1.tar.xz

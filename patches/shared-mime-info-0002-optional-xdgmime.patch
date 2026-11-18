@@ -1,0 +1,118 @@
+shared-mime-info 2.5.1 把 build-tests 对 xdgmime 的依赖从「可选」改成了
+「必需」：2.4 是 find_program(xdgmime-path/'print-mime-data', required: false)，
+找不到预编译工具就警告并跳过 test-staging / test-mime 两项；2.5.1 改成
+subproject('xdgmime') + dependency('xdgmime', native: true)，而随包的
+subprojects/xdgmime.wrap 是 [wrap-git] + revision=master —— 未固定版本，
+configure 期就要 git clone（本项目约定：锁定 tarball，构建期不 clone 未固定
+版本；同 gl-headers / DirectX-Headers 的处理）。
+
+Linux 侧按既有模式解决：recipes/xdgmime.yaml 锁定到 commit 归档，再由
+shared-mime-info 的 submodules: 把源码树预置到 subprojects/xdgmime，meson
+见目录已存在即不 clone（实测 --wrap-mode=nodownload 下 configure 成功，
+17/17 测试通过 = 本包 10 项 + xdgmime 子项目 7 项）。
+
+Windows 侧不能照做，原因是机制级的：xdgmime 的 meson.build 无条件
+add_project_arguments('-DHAVE_MMAP')，src/xdgmimecache.c:27-28 随即
+`#ifdef HAVE_MMAP` → `#include <sys/mman.h>`，而 mingw-w64 不提供这个头
+（实测上游 mingw-w64-headers/crt/sys/ 的完整清单：cdefs.h fcntl.h file.h
+locking.h param.h stat.h time.h timeb.h types.h unistd.h utime.h —— 无
+mman.h；crt/ 根下有 unistd.h 与 dirent.h，故只有 mmap 这一处缺）。于是
+Windows 上：不预置源码树 → subproject() 去 clone 未固定的 master 再编译
+失败；预置了 → 同样编不过。
+
+本补丁把 xdgmime 子项目改成「源码树已预置才启用」，让 Windows 回到 2.4 的
+测试集合（那两项跳过、其余 8 项照跑，行为可证不变），Linux 侧不打此补丁、
+走 pristine 上游逻辑 + 预置源码树。
+
+判定用 import('fs').exists() 而不是 subproject('xdgmime', required: false)：
+wrap 文件仍在树里，required: false 只压制「找不到子项目」的报错，不压制
+wrap 下载，仍会 clone。fs.exists 在 configure 期求值，而框架的
+_apply_submodules 在 configure 之前执行，故预置与否此时已确定。
+
+--- a/meson.build
++++ b/meson.build
+@@ -66,12 +66,20 @@
+     # Find xdgmime. It needs to be a native dependency (i.e. compiled for the
+     # build system rather than the host system) so we can run its programs as
+     # part of the shared-mime-info build.
+-    subproject('xdgmime')
+-    xdgmime_dep = dependency('xdgmime', native: true)
++    # gtk-cross: subprojects/xdgmime.wrap is [wrap-git] revision=master, so an
++    # unconditional subproject() clones an unpinned revision at configure time.
++    # Only use it when a pinned source tree has been vendored into that
++    # directory; otherwise skip the two xdgmime tests (the rest of the suite
++    # does not need them).
++    xdgmime_found = import('fs').exists('subprojects/xdgmime/meson.build')
++    if xdgmime_found
++        subproject('xdgmime')
++        xdgmime_dep = dependency('xdgmime', native: true)
+ 
+-    xdgmime_print_mime_data = find_program('print-mime-data')
+-    xdgmime_test_mime_data  = find_program('test-mime-data')
+-    xdgmime_test_mime       = find_program('test-mime')
++        xdgmime_print_mime_data = find_program('print-mime-data')
++        xdgmime_test_mime_data  = find_program('test-mime-data')
++        xdgmime_test_mime       = find_program('test-mime')
++    endif
+     subdir('tests')
+ endif
+ 
+--- a/tests/meson.build
++++ b/tests/meson.build
+@@ -2,29 +2,34 @@
+     subdir_done()
+ endif
+ 
+-test('test-staging',
+-    find_program('test_staging.sh'),
+-    args: [
+-        meson.source_root(),
+-        meson.build_root(),
+-        freedesktop_org_xml,
+-        update_mime_database,
+-        xdgmime_print_mime_data.path(),
+-    ]
+-)
++# gtk-cross: these two need the xdgmime programs, which only exist when the
++# pinned xdgmime source tree was vendored into subprojects/xdgmime (see the
++# gate in the top-level meson.build).
++if xdgmime_found
++    test('test-staging',
++        find_program('test_staging.sh'),
++        args: [
++            meson.source_root(),
++            meson.build_root(),
++            freedesktop_org_xml,
++            update_mime_database,
++            xdgmime_print_mime_data.path(),
++        ]
++    )
+ 
+-test('test-mime',
+-    find_program('test_mime.sh'),
+-    args: [
+-        meson.source_root(),
+-        meson.build_root(),
+-        freedesktop_org_xml,
+-        update_mime_database,
+-        xdgmime_test_mime_data.path(),
+-        xdgmime_test_mime.path(),
+-        test_tree_magic.full_path(),
+-    ],
+-)
++    test('test-mime',
++        find_program('test_mime.sh'),
++        args: [
++            meson.source_root(),
++            meson.build_root(),
++            freedesktop_org_xml,
++            update_mime_database,
++            xdgmime_test_mime_data.path(),
++            xdgmime_test_mime.path(),
++            test_tree_magic.full_path(),
++        ],
++    )
++endif
+ 
+ run_target('check-generic-icons',
+     command: [ find_program('test_generic_icons.sh'), freedesktop_org_xml ],

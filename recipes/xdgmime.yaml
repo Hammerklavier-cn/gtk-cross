@@ -1,0 +1,30 @@
+name: xdgmime
+# 上游没有 release tag（唯一的 tag 是 2003 年的 "start"），故版本号取归档
+# commit 的 sha 前缀——锁定到 commit 才可复现（同 gl-headers）。
+version: a3d61624
+source:
+  # shared-mime-info 2.5.1 的 build-tests 需要 subprojects/xdgmime（提供
+  # print-mime-data / test-mime-data / test-mime 三个程序，并 override_dependency
+  # 出 xdgmime），而随包的 subprojects/xdgmime.wrap 是 **[wrap-git] +
+  # revision=master**：未固定版本、每次全新构建都要 git clone。这里改为按
+  # commit 归档的 tarball（sha256 由框架锁进 versions.lock.yaml），再由
+  # recipes/shared-mime-info.yaml 的 submodules: 把源码树预置到
+  # subprojects/xdgmime，meson 见目录已存在即不再 clone（同 gl-headers 的处理）。
+  url: https://gitlab.freedesktop.org/xdg/xdgmime/-/archive/a3d6162494270676fdfeb923cb0900517c4bd72f/xdgmime-a3d6162494270676fdfeb923cb0900517c4bd72f.tar.gz
+build: meson
+# 只属于 Linux：xdgmime 的 meson.build 无条件 add_project_arguments('-DHAVE_MMAP')，
+# src/xdgmimecache.c:27-28 随即 #include <sys/mman.h>，而 mingw-w64 不提供该头
+# （实测上游 mingw-w64-headers/crt/sys/ 清单里没有 mman.h）。Windows 侧由
+# shared-mime-info-0002-optional-xdgmime.patch 跳过依赖它的那两项测试，
+# 不需要本子项目。
+platforms: [linux]
+# 纯源码树提供者：src/meson.build 的 static_library('xdgmime') 没有 install，
+# 三个程序与 fuzzing 目标都是 install: false，故本 recipe 不往 sysroot 放任何
+# 东西（实测 `meson install` 输出 "Nothing to install"、exit 0）。主要作用是给
+# shared-mime-info 的 subproject 提供源码树；它的 7 项自带测试作为子项目测试
+# 在 shared-mime-info 的 `meson test` 里一并运行，故这里不另开 test.enabled。
+meson:
+  options:
+    # 默认即 disabled；显式写出以明确不走 oss-fuzz 的 C++/FuzzingEngine 路径
+    # （meson.build 的 add_languages('cpp', required: get_option('oss_fuzz').enabled())）。
+    - -Doss_fuzz=disabled

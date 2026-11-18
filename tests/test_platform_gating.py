@@ -134,6 +134,7 @@ class WindowsItemsDoNotLeak(unittest.TestCase):
         "pango-0001-test-font-compare-normalized-path.patch",
         "pango-0002-tests-use-installed-fontconfig.patch",
         "shared-mime-info-0001-tests-absolute-bash.patch",
+        "shared-mime-info-0002-optional-xdgmime.patch",
         "zlib-0001-drop-windows-static-suffix.patch",
         "vulkan-loader-0001-static-library-support.patch",
     }
@@ -249,8 +250,10 @@ class WindowsItemsDoNotLeak(unittest.TestCase):
         # 注：比的是集合——分组只是给读代码的人看原因，不代表顺序。
         self.assertEqual(
             set(plan) - set(planw),
-            # 1) gdk-pixbuf 在非 Windows 宿主必需 shared-mime-info（连带其依赖）
-            {"libxml2", "shared-mime-info"}
+            # 1) gdk-pixbuf 在非 Windows 宿主必需 shared-mime-info（连带其依赖）；
+            #    xdgmime 是 shared-mime-info 2.5.1 的 build-tests 子项目源码树
+            #    提供者，只在 Linux 侧预置（mingw-w64 无 sys/mman.h，编不了）
+            {"libxml2", "shared-mime-info", "xdgmime"}
             # 2) X 客户端栈：GTK 的 x11 后端 + cairo 的 xlib/xcb 表面
             | {
                 "util-macros", "xorgproto", "xtrans", "libpthread-stubs",
@@ -455,6 +458,57 @@ class LinuxOnlyItemsDoNotLeakToWindows(unittest.TestCase):
             self.assertIn("-Dgl_platform=wgl", " ".join(w.meson.get("options") or []))
 
 
+class SharedMimeInfo251(unittest.TestCase):
+    """shared-mime-info 2.4 → 2.5.1 的两处构建期变化各自钉住。
+
+    2.5.1 新增 build-spec（默认 true ⇒ 硬要 xmlto + docbook-xsl，产物却不安装），
+    并把 build-tests 的 xdgmime 从「可选预编译工具」改成必需的 wrap-git 子项目
+    （revision=master）。前者全平台关掉；后者 Linux 侧预置锁定源码树、Windows
+    侧用补丁退回 2.4 的跳过语义（xdgmime 无条件 -DHAVE_MMAP → sys/mman.h，
+    mingw-w64 无此头）。
+    """
+
+    def resolved(self, target, name="shared-mime-info"):
+        b = Builder(ProjectConfig.load(ROOT), target)
+        return b.recipes[name].for_target(target, b.tc.target_os)
+
+    def test_build_spec_is_off_on_every_target(self):
+        for target in (LINUX_TARGET, *WINDOWS_TARGETS):
+            with self.subTest(target=target):
+                self.assertIn(
+                    "-Dbuild-spec=false",
+                    self.resolved(target).meson.get("options") or [],
+                )
+
+    def test_xdgmime_vendoring_is_linux_only(self):
+        r = self.resolved(LINUX_TARGET)
+        self.assertIn("xdgmime", r.deps)
+        self.assertEqual(
+            r.submodules, {"subprojects/xdgmime": "xdgmime"}
+        )
+        # Linux 走 pristine 上游逻辑 + 预置源码树，不打 Windows 那条门控补丁
+        self.assertNotIn(
+            "shared-mime-info-0002-optional-xdgmime.patch", r.patches
+        )
+        for target in WINDOWS_TARGETS:
+            with self.subTest(target=target):
+                w = self.resolved(target)
+                self.assertNotIn("xdgmime", w.deps)
+                self.assertEqual(w.submodules, {})
+                self.assertIn(
+                    "shared-mime-info-0002-optional-xdgmime.patch", w.patches
+                )
+
+    def test_xdgmime_is_pinned_to_a_commit_archive(self):
+        """上游无 release tag，必须锁到 commit；wrap-git 的 master 不许回来。"""
+        r = self.resolved(LINUX_TARGET, "xdgmime")
+        self.assertEqual(r.platforms, ["linux"])
+        self.assertIn("/-/archive/", r.source["url"])
+        self.assertNotIn("refs/heads", r.source["url"])
+        self.assertTrue(r.version)
+        self.assertIn(r.version, r.source["url"])
+
+
 class PlatformsApplicability(unittest.TestCase):
     """`platforms:` 归属——CI 的两个 job 都按 `list` 全量枚举，靠这条跳过对侧的包。
 
@@ -474,7 +528,13 @@ class PlatformsApplicability(unittest.TestCase):
         self.assertEqual(self.names_with("windows"), self.WINDOWS_ONLY)
 
     def test_linux_only_set_is_pinned(self):
-        """X 客户端栈 + GL 供给链 + TLS 后端（22 个）；改动这里必须同时说明为什么。"""
+        """X 客户端栈 + GL 供给链 + TLS 后端 + xdgmime（23 个）；改动这里必须同时说明为什么。
+
+        xdgmime 是 shared-mime-info 2.5.1 的 build-tests 子项目（源码树提供者，
+        不往 sysroot 装东西）。它只在 Linux 侧存在：其 meson.build 无条件
+        -DHAVE_MMAP，src/xdgmimecache.c 随即 #include <sys/mman.h>，mingw-w64
+        不提供该头，Windows 侧由 shared-mime-info-0002 补丁跳过那两项测试。
+        """
         self.assertEqual(
             self.names_with("linux"),
             {
@@ -483,7 +543,7 @@ class PlatformsApplicability(unittest.TestCase):
                 "libxfixes", "libxrender", "libxi", "libxrandr", "libxcursor",
                 "libxdamage", "libxinerama", "libxxf86vm",
                 "libpciaccess", "libdrm", "libxshmfence", "mesa",
-                "openssl",
+                "openssl", "xdgmime",
             },
         )
 

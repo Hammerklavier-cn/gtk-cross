@@ -1575,7 +1575,7 @@
       },
       "shared-mime-info": {
         "build": "meson",
-        "configure_cmd": "env GETTEXTDATADIR=\"@ROOT@/build/msys2-mingw64/shared-mime-info/src/data\" meson setup @ROOT@/build/msys2-mingw64/shared-mime-info/build @ROOT@/build/msys2-mingw64/shared-mime-info/src --prefix=@ROOT@/out/msys2-mingw64 --libdir=lib -Dbuildtype=release -Ddefault_library=static -Dprefer_static=false -Dbuild-tools=true -Dbuild-translations=true -Dbuild-tests=true -Dupdate-mimedb=true ",
+        "configure_cmd": "env GETTEXTDATADIR=\"@ROOT@/build/msys2-mingw64/shared-mime-info/src/data\" meson setup @ROOT@/build/msys2-mingw64/shared-mime-info/build @ROOT@/build/msys2-mingw64/shared-mime-info/src --prefix=@ROOT@/out/msys2-mingw64 --libdir=lib -Dbuildtype=release -Ddefault_library=static -Dprefer_static=false -Dbuild-tools=true -Dbuild-translations=true -Dbuild-tests=true -Dbuild-spec=false -Dupdate-mimedb=true ",
         "data": {
           "install_files": {},
           "text_files": {}
@@ -1587,7 +1587,8 @@
         "known_failures": [],
         "libtype": "static",
         "patches": [
-          "shared-mime-info-0001-tests-absolute-bash.patch"
+          "shared-mime-info-0001-tests-absolute-bash.patch",
+          "shared-mime-info-0002-optional-xdgmime.patch"
         ],
         "platforms": [],
         "post_install": [],
@@ -1708,6 +1709,26 @@
         "deps": [
           "util-macros"
         ],
+        "known_failures": [],
+        "libtype": "static",
+        "patches": [],
+        "platforms": [
+          "linux"
+        ],
+        "post_install": [],
+        "submodules": {},
+        "test_cmd": null,
+        "test_enabled": false,
+        "test_env": {}
+      },
+      "xdgmime": {
+        "build": "meson",
+        "configure_cmd": "meson setup @ROOT@/build/msys2-mingw64/xdgmime/build @ROOT@/build/msys2-mingw64/xdgmime/src --prefix=@ROOT@/out/msys2-mingw64 --libdir=lib -Dbuildtype=release -Ddefault_library=static -Dprefer_static=false -Doss_fuzz=disabled ",
+        "data": {
+          "install_files": {},
+          "text_files": {}
+        },
+        "deps": [],
         "known_failures": [],
         "libtype": "static",
         "patches": [],
@@ -3378,7 +3399,7 @@
       },
       "shared-mime-info": {
         "build": "meson",
-        "configure_cmd": "env GETTEXTDATADIR=\"@ROOT@/build/msys2-ucrt64/shared-mime-info/src/data\" meson setup @ROOT@/build/msys2-ucrt64/shared-mime-info/build @ROOT@/build/msys2-ucrt64/shared-mime-info/src --prefix=@ROOT@/out/msys2-ucrt64 --libdir=lib -Dbuildtype=release -Ddefault_library=static -Dprefer_static=false -Dbuild-tools=true -Dbuild-translations=true -Dbuild-tests=true -Dupdate-mimedb=true ",
+        "configure_cmd": "env GETTEXTDATADIR=\"@ROOT@/build/msys2-ucrt64/shared-mime-info/src/data\" meson setup @ROOT@/build/msys2-ucrt64/shared-mime-info/build @ROOT@/build/msys2-ucrt64/shared-mime-info/src --prefix=@ROOT@/out/msys2-ucrt64 --libdir=lib -Dbuildtype=release -Ddefault_library=static -Dprefer_static=false -Dbuild-tools=true -Dbuild-translations=true -Dbuild-tests=true -Dbuild-spec=false -Dupdate-mimedb=true ",
         "data": {
           "install_files": {},
           "text_files": {}
@@ -3390,7 +3411,8 @@
         "known_failures": [],
         "libtype": "static",
         "patches": [
-          "shared-mime-info-0001-tests-absolute-bash.patch"
+          "shared-mime-info-0001-tests-absolute-bash.patch",
+          "shared-mime-info-0002-optional-xdgmime.patch"
         ],
         "platforms": [],
         "post_install": [],
@@ -3511,6 +3533,26 @@
         "deps": [
           "util-macros"
         ],
+        "known_failures": [],
+        "libtype": "static",
+        "patches": [],
+        "platforms": [
+          "linux"
+        ],
+        "post_install": [],
+        "submodules": {},
+        "test_cmd": null,
+        "test_enabled": false,
+        "test_env": {}
+      },
+      "xdgmime": {
+        "build": "meson",
+        "configure_cmd": "meson setup @ROOT@/build/msys2-ucrt64/xdgmime/build @ROOT@/build/msys2-ucrt64/xdgmime/src --prefix=@ROOT@/out/msys2-ucrt64 --libdir=lib -Dbuildtype=release -Ddefault_library=static -Dprefer_static=false -Doss_fuzz=disabled ",
+        "data": {
+          "install_files": {},
+          "text_files": {}
+        },
+        "deps": [],
         "known_failures": [],
         "libtype": "static",
         "patches": [],

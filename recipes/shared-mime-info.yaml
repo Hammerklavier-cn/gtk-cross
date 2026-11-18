@@ -1,11 +1,16 @@
 name: shared-mime-info
 version: 2.5.1
 source:
-  # 版本选 2.4 而非 2.5 的理由：2.5 的 build-tests 需要 subprojects/xdgmime
-  # 的 wrap-git（revision=master，未固定，meson 会在构建期 git clone），与本
-  # 项目"锁定 tarball、构建期不 clone 未固定版本"的约定冲突（同 DirectX-Headers
-  # wrap-git 的处理）。2.4 的同名测试改用仓库内的 xdgmime 源码，找不到预编译
-  # 工具时只跳过 2 个测试、其余测试可完全离线运行。
+  # 2.5.1 相对 2.4 有两处构建期变化，各在下面对应位置处理：
+  #   * 新增 build-spec 选项（默认 true）⇒ meson.build:26 硬要 xmlto，
+  #     见 -Dbuild-spec=false；
+  #   * build-tests 从「找预编译的 xdgmime 工具，找不到就跳过 2 项测试」改成
+  #     subproject('xdgmime')，而随包 wrap 是 [wrap-git] + revision=master
+  #     （未固定，configure 期 git clone），与本项目"锁定 tarball、构建期不
+  #     clone 未固定版本"的约定冲突。Linux 侧照 gl-headers 的既有模式：
+  #     xdgmime recipe 锁定 commit 归档 + submodules: 预置源码树（见 for: [linux]
+  #     块）；Windows 侧 xdgmime 编不了（无条件 -DHAVE_MMAP → sys/mman.h，
+  #     mingw-w64 无此头），由 0002 补丁退回 2.4 的「跳过那 2 项」语义。
   url: https://gitlab.freedesktop.org/xdg/shared-mime-info/-/archive/2.5.1/shared-mime-info-2.5.1.tar.gz
 build: meson
 deps:
@@ -20,6 +25,15 @@ meson:
     # 构建期需要 msgfmt/itstool（宿主提供，不在 sysroot 内）
     - -Dbuild-translations=true
     - -Dbuild-tests=true
+    # 2.5.1 新增的选项，默认 true：meson.build:26 的
+    # `xmlto = find_program('xmlto', required: get_option('build-spec'))`
+    # 于是硬要 xmlto（运行期还要 docbook-xsl）。2.4 没有这个选项，所以升到
+    # 2.5.1 后 CI 全平台在 setup 阶段就报
+    #   meson.build:26:8: ERROR: Program 'xmlto' not found or not executable
+    # 产物 shared-mime-info-spec-html 是 build_by_default 但**不安装**
+    # （data/meson.build:21-32 的 custom_target 没有 install），对 sysroot 零
+    # 贡献，故直接关掉，而不是给每个 CI job 各装一套 docbook 工具链。
+    - -Dbuild-spec=false
     # 关键：安装后运行 update-mime-database 生成 share/mime/mime.cache。
     # 上游默认 false 是给 distro 打包（DESTDIR）用的；本框架直接 meson
     # install 到 sysroot（无 DESTDIR），故必须开启——否则 sysroot 里只有
@@ -27,7 +41,8 @@ meson:
     # 取不到数据库，内容类型识别（文件选择器 MIME 过滤器、拖放类型判定、
     # 默认应用查找）整体失效。安装脚本用的是刚构建出的 update-mime-database。
     - -Dupdate-mimedb=true
-# 两项 Windows 专属绕过，收进 windows 家族块（Linux 上都不需要，理由见各条）。
+# Windows 专属绕过收进 windows 家族块（Linux 上都不需要，理由见各条）；
+# Linux 专属的 xdgmime 源码树预置收进 for: [linux] 块。
 targets:
   - for: [windows]
     meson:
@@ -65,5 +80,28 @@ targets:
       # Linux 上内核按 shebang 直接 exec /usr/bin/env bash，不存在这条搜索顺序，
       # 补丁里那些 Windows 相关分支也不会命中，故不打。
       - shared-mime-info-0001-tests-absolute-bash.patch
+      # 2.5.1 的 build-tests 无条件 subproject('xdgmime')，而随包 wrap 是
+      # [wrap-git] + revision=master。Linux 侧由下面的 for: [linux] 块预置锁定
+      # 的源码树；Windows 侧预置了也编不过——xdgmime 的 meson.build 无条件
+      # -DHAVE_MMAP，src/xdgmimecache.c:27-28 随即 #include <sys/mman.h>，
+      # mingw-w64 没有这个头（实测上游 mingw-w64-headers/crt/sys/ 清单无
+      # mman.h）。本补丁把子项目改成「源码树已预置才启用」，Windows 上恒为假
+      # ⇒ 跳过 test-staging / test-mime 两项，其余 8 项与 2.4 时逐名一致
+      # （实测 8/8 通过），Windows 行为可证不变。判定用 fs.exists 而不是
+      # subproject(..., required: false)：后者仍会触发 wrap 下载。
+      - shared-mime-info-0002-optional-xdgmime.patch
+  - for: [linux]
+    deps:
+      # 源码树提供者（同 gst-plugins-base 的 gl-headers）：本身不往 sysroot
+      # 装任何东西，只为下面的 submodules 提供已解包的 xdgmime 源码。
+      - xdgmime
+    # 2.5.1 的 build-tests 要 subprojects/xdgmime；框架的 _apply_submodules 在
+    # configure 之前把 xdgmime recipe 的源码树复制进去，meson 见目录已存在即
+    # 不再 clone 那个 revision=master 的 wrap-git。实测（linux-native 全闭包
+    # 27 recipe，框架并不传 --wrap-mode，introspect 里 wrap_mode=default）：
+    # 预置树里没有 .git、17/17 测试通过（本包 10 项 + xdgmime 子项目 7 项，
+    # 其中 test-staging / test-mime 是 2.4 时因缺 xdgmime 而跳过的那两项）。
+    submodules:
+      subprojects/xdgmime: xdgmime
 test:
   enabled: true
