@@ -9,7 +9,7 @@
 专有源文件 ⇒ 只在 Windows 上有作用；补丁改的是上游与平台无关的分支（典型是
 "静态构建时不产出共享变体"）⇒ 跨平台。
 
-## Windows 专属（10 个，只在 windows 家族或精确 msvcrt cross target 生效）
+## Windows 专属（11 个，只在 windows 家族或精确 msvcrt cross target 生效）
 
 | 补丁 | 归属 | 上游分支 / 生效条件 |
 | --- | --- | --- |
@@ -21,6 +21,7 @@
 | `pango-0001-test-font-compare-normalized-path.patch` | windows | 折叠 `g_test_build_filename` 在 Windows 产出的混合分隔符 |
 | `pango-0002-tests-use-installed-fontconfig.patch` | windows | 补丁本体自带 `if host_system == 'windows'` 分支，Linux 分支就是上游原样 ⇒ 打了也无变化，故门掉 |
 | `shared-mime-info-0001-tests-absolute-bash.patch` | windows | 绕开 Windows 上 meson `ExternalProgram._shebang_to_cmd()` 把 shebang 剥成裸名 `bash` 的搜索顺序问题；Linux 由内核识别 shebang |
+| `shared-mime-info-0002-optional-xdgmime.patch` | windows | 2.5.1 的 `build-tests` 无条件 `subproject('xdgmime')`（随包 wrap 是 `[wrap-git] revision=master`）。补丁改成「`subprojects/xdgmime` 源码树已预置才启用」：Linux 侧由 `xdgmime` recipe + `submodules:` 预置，走 pristine 上游逻辑不打此补丁；Windows 侧恒为假 ⇒ 跳过 `test-staging`/`test-mime`，其余 8 项与 2.4 逐名一致。之所以不能照 Linux 预置：xdgmime 无条件 `-DHAVE_MMAP` → `#include <sys/mman.h>`，mingw-w64 无此头 |
 | `vulkan-loader-0001-static-library-support.patch` | windows | 只改 `loader/CMakeLists.txt` 的 `if(WIN32)` 段、`loader_windows.c` 的 DllMain、`if(WIN32)` 里的 `VULKAN_LIB_SUFFIX`；上游非 Windows 分支是 `add_library(vulkan SHARED)`，不受影响 |
 | `zlib-0001-drop-windows-static-suffix.patch` | windows | 改的是上游 `if(WIN32) set(zlib_static_suffix "s")` 那一行 |
 

@@ -38,7 +38,7 @@ sysroot 里的 `include/EGL` 与 `egl.pc`）。集合由
 | libvpx | `--target=x86_64-win64-gcc`、`--as=nasm` | libvpx 自己的 `<arch>-<os>-<toolchain>` 命名与 x86 汇编器。**Linux 侧两条都不写**：`--target` 交给上游按 `gcc -dumpmachine` 探测，`--as` 交给 auto 探测（x86_64→nasm、aarch64→gas）。因为 target 名里不带架构，架构取值必须来自宿主——依据见"架构中立"一节 |
 | curl | `CURL_USE_SCHANNEL=ON` | schannel = Windows 的 SSPI 实现，Linux 上没有对应物，那边用自建 OpenSSL（见「OpenSSL：curl 的 TLS 后端」一节）。Linux 块里**不写** `CURL_USE_SCHANNEL=OFF`：`CMakeLists.txt:735-736` 的非 WIN32 分支自己 `set(CURL_USE_SCHANNEL OFF)`，那个 `-D` 在本平台不会被读取 |
 | gobject-introspection | `test.env GI_SCANNER_DISABLE_CACHE=1` + `known_failures: test_scanner.py` | 前者是 Windows 上 `shutil.move` 不能原子替换导致的并发竞争；后者断言的是盘符语义 |
-| shared-mime-info | `meson.env GETTEXTDATADIR=$SRC/data` + 补丁 | 前者绕开盘符冒号把 GETTEXTDATADIRS 切碎；后者绕开 Windows 的裸名 bash 搜索顺序 |
+| shared-mime-info | `meson.env GETTEXTDATADIR=$SRC/data` + 两个补丁 | 前者绕开盘符冒号把 GETTEXTDATADIRS 切碎；0001 绕开 Windows 的裸名 bash 搜索顺序；0002 把 2.5.1 新增的必需子项目 xdgmime 改成「源码树预置了才启用」——xdgmime 无条件 `-DHAVE_MMAP` → `sys/mman.h`，mingw-w64 没有该头，Windows 上预置了也编不过，故退回 2.4 的「跳过 test-staging/test-mime」语义（其余 8 项不变） |
 | fontconfig / pango / zlib | 见 `patches/README.md` | 补丁正文即 Windows 分支 |
 | pango | `test.known_failures: test-font / test-fonts / test-font-data` | 三项失败登记的理由是 **Windows 宿主字体集**（Cantarell 变体缺失、fontconfig 排序平序、boxes.ttf 回退字体派生度量）。Linux 有自己的字体环境，照搬会掩盖真实回归——**实测复核**：Linux 首跑这三项全绿（junit 348 子测试 failures=0），Linux 侧一个登记都不需要 |
 
@@ -59,6 +59,7 @@ sysroot 里的 `include/EGL` 与 `egl.pc`）。集合由
 | mesa | `-Dxlib-lease=disabled` | 该 feature 的自述是 `VK_EXT_acquire_xlib_display`（`meson.options:574-578`），消费者是 Vulkan 驱动，而本闭包 `-Dvulkan-drivers=` 为空 ⇒ 没有消费者；开着会让 `src/meson.build:2375` 的 `dependency('xrandr')`（无 `required:false`）成为硬需求。Windows 上 `-Dplatforms` 里根本没有 x11，这段代码不进入 |
 | vulkan-loader | `BUILD_WSI_XCB_SUPPORT=ON`、`BUILD_WSI_XLIB_SUPPORT=ON`、`BUILD_WSI_XLIB_XRANDR_SUPPORT=ON` + deps `libxcb libx11 libxrandr` | 这三个 `option()` 只存在于 `CMakeLists.txt:115` 的 Linux/BSD `elseif` 分支，WIN32 分支完全不读 ⇒ 在 Windows 上传它们只会得到"变量未被使用"的警告。Linux 上它们是真实功能：GTK 的 Vulkan 渲染器要 `VK_KHR_xlib_surface`/`VK_KHR_xcb_surface`。实测产物 `libvulkan.so.1` 导出 `vkCreateXlibSurfaceKHR`/`vkCreateXcbSurfaceKHR` |
 | curl | `CURL_USE_OPENSSL=ON` + dep `openssl` | base 里的 `CURL_USE_OPENSSL=OFF` 是"默认无 TLS 后端"的姿态（Windows 靠它走 schannel，未来新平台也不会意外链上 crypto），Linux 块把这个叶子值改成 ON。为何选 OpenSSL 而不是 mbedTLS/GnuTLS，见「OpenSSL：curl 的 TLS 后端」一节 |
+| shared-mime-info | deps `xdgmime` + `submodules: subprojects/xdgmime` | 2.5.1 的 `build-tests` 要 `subproject('xdgmime')`，随包 wrap 是 `[wrap-git] revision=master`（未固定、configure 期 clone）。照 gl-headers 的既有模式锁 commit 归档 + 预置源码树，meson 见目录已存在即不 clone（实测 `--wrap-mode=nodownload` 下 configure 成功、17/17 通过）。只在 Linux 侧预置：xdgmime 无条件 `-DHAVE_MMAP` → `sys/mman.h`，mingw-w64 无此头（实测上游 `mingw-w64-headers/crt/sys/` 清单），Windows 侧改由 0002 补丁跳过那两项测试 |
 
 ## 留在 base 的"看着像 Windows 但其实是跨平台决策"
 

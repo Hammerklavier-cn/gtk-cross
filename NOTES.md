@@ -1368,3 +1368,121 @@ MSVC 不经过 GNU 分支，构造不受影响。库的 28 个编译单元与 CI
   callback 家族 bug、cairo_win32_tls_callback 事故）同属一类：在同一份
   上游代码上，工具链差异足以改变可执行代码的稳定性，修复点必须落在"让
   目标组合下的代码生成保持确定性"，而不是换环境。
+
+## CI 修复：shared-mime-info 2.5.1 的 xmlto 与 xdgmime wrap-git（2026-11-19）
+
+### 现象
+
+recipe 批量升到上游最新（a720150，shared-mime-info 2.4 → 2.5.1）后，
+**所有平台的 CI job 都在 shared-mime-info 的 meson setup 阶段失败**：
+
+```
+Program xmllint found: YES (.../out/linux-native/bin/xmllint)
+Program xmlto found: NO
+meson.build:26:8: ERROR: Program 'xmlto' not found or not executable
+```
+
+### 定位（本机复现 + 读 2.5.1 归档）
+
+本机 Fedora 44、meson 1.12.1（与 CI 同版本）、宿主无 xmlto：用 recipe 的
+四个选项对 2.5.1 源码树跑 `meson setup`，复现同一行报错（位置也一致，
+CI 日志里的 `src/` 前缀只是路径显示）。读归档确认两处 2.4 → 2.5.1 的变化：
+
+1. **新增 `build-spec` 选项，默认 true**（2.4 的 `meson_options.txt` 里
+   没有它）：`meson.build:26` 的
+   `xmlto = find_program('xmlto', required: get_option('build-spec'))`
+   于是成为硬需求，运行期还要 docbook-xsl。而产物
+   `shared-mime-info-spec-html` 是 `build_by_default: true` 但**不安装**
+   （`data/meson.build:21-32` 的 custom_target 没有 install）⇒ 对 sysroot
+   零贡献。
+2. **build-tests 的 xdgmime 从可选变必需**：2.4 是
+   `find_program(xdgmime-path/'print-mime-data', required: false)`，找不到
+   预编译工具就跳过 test-staging / test-mime；2.5.1 改成
+   `subproject('xdgmime')` + `dependency('xdgmime', native: true)`，而随包
+   `subprojects/xdgmime.wrap` 是 `[wrap-git] revision=master`。实测关掉
+   build-spec 后**下一个失败点就是它**：`--wrap-mode=nodownload` 下报
+   `meson.build:69:4: ERROR: Automatic wrap-based subproject downloading
+   is disabled`；不加该开关则会在 configure 期 clone 未固定的 master，
+   与本项目"锁定 tarball、构建期不 clone 未固定版本"的约定冲突。
+
+即：只修 xmlto 不足以让 CI 变绿，原生 job 会紧接着倒在 xdgmime 上。
+
+### 修复
+
+- `recipes/shared-mime-info.yaml` base 加 `-Dbuild-spec=false`。
+  **不给 CI 装 xmlto/docbook-xsl**：产物不安装，为一个不进 sysroot 的 HTML
+  给每个 job 装一套 docbook 工具链，代价与收益不成比例。
+- 新增 `recipes/xdgmime.yaml`（`platforms: [linux]`）：上游无 release tag
+  （唯一的 tag 是 2003 年的 `start`），照 gl-headers 的办法锁 commit 归档
+  `a3d61624…`（2026-11-05 的 master HEAD），sha256 由框架 `lock` 写入
+  versions.lock.yaml。它是**纯源码树提供者**：`static_library('xdgmime')`
+  没有 install、三个程序与 fuzzing 目标都是 `install: false`，实测
+  `meson install` 输出 "Nothing to install"、exit 0。
+- `shared-mime-info` 的 `for: [linux]` 块：`deps: [xdgmime]` +
+  `submodules: {subprojects/xdgmime: xdgmime}`。框架的 `_apply_submodules`
+  在 configure 之前把源码树复制进去，meson 见目录已存在即不 clone
+  （同 gst-plugins-base 的 gl-headers）。
+- 新增 `patches/shared-mime-info-0002-optional-xdgmime.patch`（windows
+  家族块）：把子项目改成「源码树已预置才启用」（`import('fs').exists(...)`），
+  Windows 上恒为假 ⇒ 跳过那两项测试，其余 8 项与 2.4 逐名一致。判定刻意
+  不用 `subproject(..., required: false)`：wrap 文件仍在树里，
+  `required: false` 只压制"找不到子项目"的报错，不压制 wrap 下载。
+
+**为什么 Windows 不能照 Linux 预置**（机制级理由）：xdgmime 的 meson.build
+无条件 `add_project_arguments('-DHAVE_MMAP')`，`src/xdgmimecache.c:27-28`
+随即 `#ifdef HAVE_MMAP` → `#include <sys/mman.h>`，而 mingw-w64 不提供该头
+——实测上游 `mingw-w64-headers/crt/sys/` 的完整清单：cdefs.h fcntl.h file.h
+locking.h param.h stat.h time.h timeb.h types.h unistd.h utime.h（`crt/`
+根下有 unistd.h 与 dirent.h，故只缺 mmap 这一处）。本机没有 mingw 工具链，
+**未做交叉编译实测**，该结论来自源码 + 上游头文件清单。
+
+### 验证（本机 Fedora 44，meson 1.12.1 / gcc 16.2.1）
+
+| 场景 | 结果 |
+| --- | --- |
+| 复现原报错（2.5.1 + recipe 四选项） | `meson.build:26:8: ERROR: Program 'xmlto' not found` —— 与 CI 逐字一致 |
+| **框架端到端**：`build shared-mime-info -t linux-native -j24`（27 recipe 闭包，hermetic sysroot，含各包自带测试） | **EXIT=0**；g-i 65、glib 385 全过；`[submodule] shared-mime-info: subprojects/xdgmime <- xdgmime`；`[test] shared-mime-info: 全部通过（OK=17）` |
+| Linux：预置 xdgmime + `-Dbuild-spec=false`，`--wrap-mode=nodownload` | configure 成功（不 clone）、compile 通过、**17/17** 测试全过 |
+| Linux：同上但用框架真实参数（`-Dbuildtype=release -Ddefault_library=static -Dprefer_static=false`，**不带** wrap-mode） | configure 成功、源码树里无 `.git` 产生（未 clone）、**17/17** |
+| Windows 模拟：pristine 树 + 0001 + 0002、不预置 xdgmime | 两补丁均应用成功（0001 offset -2 行），configure 成功、**8/8**，测试名与 2.4 的记录逐项一致 |
+| xdgmime 作为独立 recipe（框架参数） | 39 个目标编译通过，`meson install` = "Nothing to install"、exit 0 |
+| 仓库测试 suite | **140 项全过** |
+
+17 = 本包 10 项（2.4 的 8 项 + test-staging + test-mime）+ xdgmime 子项目
+7 项（internal/magic/parent 三个 TAP + 4 个 fuzzing 驱动）。test-staging 是
+空跑：归档里没有 `staging-tests/` 目录，脚本打印提示后 `exit 0`。
+名单取自框架那次构建的 `build/linux-native/shared-mime-info/build/meson-logs/
+testlog.json`，与 `OK=17` 一致。
+
+端到端那次构建的旁证（都取自构建产物，不是推断）：
+
+- `meson-info/intro-buildoptions.json`：`build-spec=False`、`build-tests=True`、
+  `update-mimedb=True`、`buildtype=release`、`default_library=static`、
+  **`wrap_mode=default`** —— 即框架并不传 `--wrap-mode=nodownload`，
+  不 clone 是靠"目录已存在"成立的，不是靠开关压住。
+- `build/linux-native/shared-mime-info/src/subprojects/xdgmime/` 下**没有
+  `.git`**（0 个），确认预置树未被 wrap-git 接管。
+- `find out/linux-native -iname '*xdgmime*'` = **0 条**：xdgmime 作为独立
+  recipe 构建后没往 sysroot 放任何东西，与 "Nothing to install" 一致。
+- `out/linux-native/share/mime/mime.cache` 192688 字节、
+  `bin/update-mime-database` 1610632 字节，均由本次 install 生成
+  （`-Dupdate-mimedb=true` 的安装脚本跑的是刚构建出的工具）。
+
+Windows 计划快照按 `tests/gen_windows_plan.py` 重生成，差异逐字段核对过：
+`prelude` / `bash_argv` / `plans` **逐字节不变**；shared-mime-info 的
+configure 命令按 token 多重集只多 `-Dbuild-spec=false`（零删除）、patches
+多 0002；另新增 xdgmime 条目（`platforms: [linux]`，不进任何 Windows plan）。
+闭包计数：linux-native 62 → **63**、linux-tools 33 → **34**、Windows 仍 42。
+
+### 备考
+
+- **CI workflow 无需改动**：不新增任何宿主包；xdgmime 由 `gtkcross list`
+  全量枚举自动纳入 Linux job，Windows 侧靠 `platforms:` 跳过。cross 与
+  native 工具前缀 job 都带 `--no-test-build`（`-Dbuild-tests=false`），
+  根本不进 xdgmime 那段。
+- 门控测试同步更新：`WINDOWS_ONLY_PATCHES` 加 0002、linux-only 集合加
+  xdgmime（22 → 23）、反向差集第 1 组加 xdgmime；另新增 `SharedMimeInfo251`
+  三项守卫（build-spec 全平台关、预置只在 Linux、xdgmime 必须锁 commit 归档）。
+- 本轮只验证到 shared-mime-info 及其闭包；a720150 同时升了 gtk/gst/mesa 等
+  后段包，它们是否另有新选项/新宿主工具需求，要等 CI 走过 shared-mime-info
+  之后才看得到。

@@ -77,8 +77,8 @@ aarch64 上都成立。真出现交叉工具链时（下表 `linux-mingw-x64` �
 | msys2-mingw64（MSYS2 MINGW64 原生）                               | ✅ 完成              | 39 个 recipe 全链构建 + 自带测试                                                                                                                                                                                                                                                                                                                              |
 | msys2-ucrt64（MSYS2 UCRT64 原生）                                 | ✅ 完成              | 同 recipe 复用；UCRT 运行时，独立 sysroot（全链 39 recipe + 测试已复验）                                                                                                                                                                                                                                                                                      |
 | msys2-ucrt64 + `--force-cross`（Windows x64 内部 cross）          | 🧪 待 CI             | 复用 `msys2-ucrt64` 工具链；baseline `out/msys2-ucrt64` 作为 build machine 工具前缀，target 产物落 `out/msys2-ucrt64-cross`。`CFLAGS=-march=x86-64-v4` 只进 target 编译（Meson cross file / CMake toolchain / autotools 前缀），`native: true` 生成器仍用 baseline，构建期不执行 AVX-512 目标码                                                               |
-| linux-native（Linux 原生，x86_64 + aarch64）                      | ✅ 全链完成          | 同 recipe 复用，工具链 `target_os: linux`；Windows 专属补丁/选项/依赖已门控出本目标，Linux 侧的必需依赖、X11 客户端栈与 Mesa（GL/EGL 实现）**反向**门控/新增。`build libadwaita` 闭包 62 recipe 全绿，含 libadwaita 430 个子用例。CI 在 `ubuntu-latest` 与 `ubuntu-26.04-arm` 两个容器上全量构建                                                              |
-| linux-tools（native 工具前缀）                                    | ✅ 交叉前置          | 以 `glib-base` / `gdk-pixbuf` / `shared-mime-info` / `shaderc` 为入口的工具链闭包（实际 33 recipe，含 g-i/cairo/X11 依赖），给 cross 目标提供构建机可执行的 `glib-compile-resources`、`gdk-pixbuf-query-loaders`、`update-mime-database`、`glslc`。不是发布资产                                                                                               |
+| linux-native（Linux 原生，x86_64 + aarch64）                      | ✅ 全链完成          | 同 recipe 复用，工具链 `target_os: linux`；Windows 专属补丁/选项/依赖已门控出本目标，Linux 侧的必需依赖、X11 客户端栈与 Mesa（GL/EGL 实现）**反向**门控/新增。`build libadwaita` 闭包 63 recipe 全绿，含 libadwaita 430 个子用例。CI 在 `ubuntu-latest` 与 `ubuntu-26.04-arm` 两个容器上全量构建                                                              |
+| linux-tools（native 工具前缀）                                    | ✅ 交叉前置          | 以 `glib-base` / `gdk-pixbuf` / `shared-mime-info` / `shaderc` 为入口的工具链闭包（实际 34 recipe，含 g-i/cairo/X11 依赖），给 cross 目标提供构建机可执行的 `glib-compile-resources`、`gdk-pixbuf-query-loaders`、`update-mime-database`、`glslc`。不是发布资产                                                                                               |
 | linux-mingw-x64（Linux → Windows x64）                            | 🧪 本地到 gst；待 CI | mingw-w64 交叉 GCC，msvcrt CRT；目标侧依赖自建到 `out/linux-mingw-x64`。本地 Ubuntu 24.04 的 mingw-w64 11 头文件只能跑到 gst-plugins-bad；GTK 需 13+，CI 固定 `ubuntu-26.04`。UCRT 仍由 Windows 原生 `msys2-ucrt64` 提供                                                                                                                                      |
 | linux-aarch64（Linux x64 → aarch64）                              | ✅ 本地全链；待 CI   | `aarch64-linux-gnu` 交叉 GCC，glibc；目标侧依赖自建到 `out/linux-aarch64`，69 recipe 全链通过（跳过 target g-i/appstream）                                                                                                                                                                                                                                    |
 | linux-native + `--force-cross`（Linux x64 内部 cross，x86-64-v4） | ✅ 本地全链          | 复用 `linux-native` 工具链（无专用 toolchain 文件，与 Windows v4 同一机制）：native 工具来自 `out/linux-tools`，target 产物落 `out/linux-native-cross`，`CFLAGS=-march=x86-64-v4` 只进 target 编译。`needs_exe_wrapper=true`，构建期不执行 AVX-512 目标码——替代原先在无 AVX-512 runner 上必挂的 native v4。`libadwaita` 完整闭包通过（cross 跳过 target g-i） |
@@ -464,7 +464,7 @@ sudo dnf install nasm itstool python3-devel flex bison gperf
 sudo dnf install xorg-x11-server-Xvfb
 
 python -m gtkcross doctor -t linux-native        # 环境自检
-python -m gtkcross build libadwaita -t linux-native -j"$(nproc)"   # 全链（62 recipe）
+python -m gtkcross build libadwaita -t linux-native -j"$(nproc)"   # 全链（63 recipe）
 python -m gtkcross build pango -t linux-native   # 只到前段链（28 recipe，含 X11 栈——
                                               # cairo 在 Linux 上依赖它们）
 python -m gtkcross graph libadwaita -t linux-native   # Linux 计划里没有 DirectX 包，
@@ -501,13 +501,15 @@ PYTHONPATH=. python3 -m gtkcross build $(python3 -m gtkcross list | tail -n +2 |
 | 上游按 `host_machine.system()` 分叉出的**必需依赖**（Windows 上不进那个分支） | recipe 的 `for: [linux]` 块：gdk-pixbuf 补 `shared-mime-info`、关 `glycin`；libxml2 纠 `Iconv_IS_BUILT_IN`；gst 补 `-Dx11=enabled`                                                                                                                                                                                |
 | 窗口后端与 GL 实现也必须自建                                                  | 新增 X11 客户端栈 17 个 recipe + `mesa`（GL/EGL 实现，`softpipe` 路线**不需要 LLVM**），EGL 归 Mesa，`egl-headers` 收进 windows 块                                                                                                                                                                                |
 
-**当前状态：linux-native 全链已打通（`build libadwaita` 闭包 62 recipe），
+**当前状态：linux-native 全链已打通（`build libadwaita` 闭包 63 recipe），
 自带测试与端到端冒烟都过；Wayland 仍未开。**
 实测（Fedora 44，gcc 16.2.1 / meson 1.11.2 / cmake 4.3.0；本机有 clang 但
 **没有** `llvm-config`/`llvm-devel`，Mesa 走 softpipe 路线因此不需要它们）
 自带测试 0 失败：expat 1、libpng 37、gobject-introspection 65、glib 424 项
 （418 通过 + 6 上游条件跳过）、fribidi 8、pango 29 项（27 通过 + 2 跳过）、
-gdk-pixbuf 23、shared-mime-info 8、gtk 1、**libadwaita 68 个测试程序 =
+gdk-pixbuf 23、shared-mime-info 8（2.4 时点；2.5.1 起 Linux 侧预置 xdgmime
+子项目后为 17，Windows 侧仍是 8，见 NOTES「shared-mime-info 2.5.1」一节）、
+gtk 1、**libadwaita 68 个测试程序 =
 430 个子用例（与 Windows 记录的 430 同一集合）**。
 **Linux 侧没有登记任何 `known_failures`**——Windows 登记的 pango 三项字体测试
 在 Linux 全绿，正是"不照搬登记"要的效果。
@@ -518,8 +520,9 @@ gdk-pixbuf 23、shared-mime-info 8、gtk 1、**libadwaita 68 个测试程序 =
 `libX11`/`libXrandr`/`libXinerama`/Mesa `libGL` 的 GLX 通路（GLX 1.4）。
 
 闭包对比要看两个方向：Windows 两份各 42 recipe（含 `directx-headers`/
-`directxmath`、`egl-headers`），linux-native 是 62 recipe（含 X11 栈 17 个、
-`mesa`+`libdrm`+`libpciaccess`+`libxshmfence`、`libxml2`+`shared-mime-info`），
+`directxmath`、`egl-headers`），linux-native 是 63 recipe（含 X11 栈 17 个、
+`mesa`+`libdrm`+`libpciaccess`+`libxshmfence`、`libxml2`+`shared-mime-info`
++`xdgmime`），
 两个方向的差集都已钉进 `tests/test_platform_gating.py`。
 
 GTK 在 Linux 上必须有窗口后端（实测 `gdk/meson.build` 有
