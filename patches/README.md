@@ -31,10 +31,11 @@
 | --- | --- | --- |
 | `adwaita-icon-theme-0001-skip-icon-cache-in-cross.patch` | **所有 cross（`for: [cross]`）** | 上游 Meson install script 会执行 target `gtk4-update-icon-cache`；补丁在 `meson.is_cross_build()` 时跳过，原生构建保留缓存生成 |
 
-## 跨平台（4 个 patch 文件，base `patches:`，两个平台都打；libpng 两条）
+## 跨平台（5 个 patch 文件，base `patches:`，两个平台都打；libpng 两条）
 
 | 补丁 | 动机 |
 | --- | --- |
+| `appstream-0001-gio-unix-optional.patch` | 1.2.3 顶层无条件要求 `gio-unix-2.0`，但只有 `compose` 使用（本 recipe 关闭）；Windows 没有 gio-unix，改为只在 `compose=true` 时必需 |
 | `libpng-0001-tests-against-static-library.patch` | 本框架 `default_library: static` → `PNG_SHARED=OFF`，上游把测试段门控在 `PNG_SHARED` 上会静默跳过 37 项自带测试。与平台无关，与"静态优先"有关 |
 | `libpng-0002-pngvalid-drop-loop-vectorization.patch` | GCC 16 + `-O3` + AVX2 目标（CI 的 x86-64-v3 变体，2026-10-31 实拍）会把 pngvalid 的 cexcept setjmp/longjmp 错误处理编到运行期不稳（同一二进制约 30% 的运行 SIGSEGV）。只对该测试源加 `-fno-tree-vectorize`，库本体与 CI 的 CFLAGS 不动。成因是编译器代码生成而非平台分支，故放 base 两平台同打（Linux 归属见下段） |
 | `spirv-tools-0001-skip-shared-variant.patch` | 静态构建下不产出 `SPIRV-Tools-shared`（上游无条件 `add_library(... SHARED)`） |

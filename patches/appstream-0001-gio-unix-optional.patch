@@ -1,0 +1,23 @@
+From: gtk-cross <noreply@localhost>
+Subject: [PATCH] meson: make gio-unix optional for the main library
+
+appstream 1.2.3 requires gio-unix-2.0 unconditionally at the top level,
+but the main library does not use it: gio_unix_dep is only referenced by
+compose/meson.build, and compose is disabled in this build.  gio-unix does
+not exist on Windows (GIO's Unix-specific APIs), so configuring appstream
+there fails with "Dependency gio-unix-2.0 not found" even though nothing
+in the enabled targets needs it.
+
+Keep it required when compose is enabled; otherwise let it be absent.
+
+--- a/meson.build
++++ b/meson.build
+@@ -188,7 +188,7 @@
+ gobject_dep = dependency('gobject-2.0', version: '>= 2.62')
+ gio_dep = dependency('gio-2.0', version: '>= 2.62')
+ gmodule_dep = dependency('gmodule-2.0', version: '>= 2.62')
+-gio_unix_dep = dependency('gio-unix-2.0', version: '>= 2.62')
++gio_unix_dep = dependency('gio-unix-2.0', version: '>= 2.62', required: get_option('compose'))
+ curl_dep = dependency('libcurl', version: '>= 7.62')
+ xml2_dep = dependency('libxml-2.0', version: '>= 2.9')
+ fyaml_dep = dependency('libfyaml', version: '>= 0.8')

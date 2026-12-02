@@ -191,7 +191,9 @@
         ],
         "known_failures": [],
         "libtype": "static",
-        "patches": [],
+        "patches": [
+          "appstream-0001-gio-unix-optional.patch"
+        ],
         "platforms": [],
         "post_install": [],
         "submodules": {},
@@ -2018,7 +2020,9 @@
         ],
         "known_failures": [],
         "libtype": "static",
-        "patches": [],
+        "patches": [
+          "appstream-0001-gio-unix-optional.patch"
+        ],
         "platforms": [],
         "post_install": [],
         "submodules": {},

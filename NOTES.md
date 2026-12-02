@@ -259,8 +259,11 @@ cairo_win32_font_face_create_for_logfontw_hfont`；二进制实证：自建
 > 静态库解析，recipe 对 linux 追加 `CMAKE_C_STANDARD_LIBRARIES=-lm`；
 > DirectX-Headers 1.620.2 新增 `d3d12shader.h`，与 mingw 的 WIDL 版 guard
 > 不同会在 gst 的 d3d12 转换器里重复定义枚举，补丁让 `d3dx12_state_object.h`
-> 使用平台的 `<d3d12shader.h>`。Windows CI 同时显式安装 `flex`/`bison`
-> （gobject-introspection 的 scannerparser/scannerlexer 在 setup 阶段就要求）。
+> 使用平台的 `<d3d12shader.h>`。appstream 1.2.3 顶层无条件
+> `dependency('gio-unix-2.0')`，但只有 `compose`（本 recipe 关闭）使用它；
+> Windows 没有 gio-unix，补丁改为只在 compose=true 时必需。Windows CI 同时
+> 显式安装 `flex`/`bison`（gobject-introspection 的 scannerparser/scannerlexer
+> 在 setup 阶段就要求）。
 >
 > 升级说明：本轮新增 appstream 链（libxml2/libxmlb/libfyaml/curl/appstream），
 > libadwaita 不再采用移除 appstream 的补丁（保留 `adw_*_new_from_appdata`
