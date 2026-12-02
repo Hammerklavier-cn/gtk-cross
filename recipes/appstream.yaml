@@ -1,9 +1,14 @@
 name: appstream
-version: 1.1.6
+version: 1.2.3
 source:
-  # GitHub releases 资产名不可用，用 Debian pool 原味 orig 包
-  url: https://github.com/ximion/appstream/archive/refs/tags/v1.1.6.tar.gz
+  # 官方 GitHub 仓库 tag 归档（上游未附源码 release 资产）。
+  url: https://github.com/ximion/appstream/archive/refs/tags/v1.2.3.tar.gz
 build: meson
+patches:
+  # 1.2.3 顶层无条件 dependency('gio-unix-2.0')，但主库并不使用它（只有
+  # compose 用，而本 recipe 关 compose）；Windows 没有 gio-unix，改为
+  # 仅在 compose=true 时必需。
+  - appstream-0001-gio-unix-optional.patch
 deps:
   - glib
   - curl
@@ -22,7 +27,8 @@ meson:
     - -Dvapi=false
     - -Dgir=false
     - -Dstemming=false
-    - -Dsvg-support=false
+    # 1.2.3 已删除 svg-support 选项（传了会 Unknown option）；SVG 支持改由
+    # 可选的 rsvg 运行期组件提供，本闭包不消费 appstream，无需显式关闭。
     - -Dzstd-support=false
     - -Dapt-support=false
     - -Dcompose=false

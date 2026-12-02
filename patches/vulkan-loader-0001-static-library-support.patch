@@ -156,8 +156,8 @@ diff -ru a/loader/loader_windows.c b/loader/loader_windows.c
 +/* A DllMain in a static library would become the entry point of whatever DLL it
 + * is linked into; for static builds the same initialisation is done lazily in
 + * loader_initialize() instead. */
- BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, LPVOID reserved) {
-     (void)hinst;
+ BOOL WINAPI DllMain(HINSTANCE hinstance, DWORD reason, LPVOID reserved) {
+     (void)hinstance;
      switch (reason) {
 @@ -115,6 +119,7 @@
      }

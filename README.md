@@ -74,11 +74,11 @@ aarch64 上都成立。真出现交叉工具链时（下表 `linux-mingw-x64` �
 
 | target                                                            | 状态                 | 说明                                                                                                                                                                                                                                                                                                                                                          |
 | ----------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| msys2-mingw64（MSYS2 MINGW64 原生）                               | ✅ 完成              | 39 个 recipe 全链构建 + 自带测试                                                                                                                                                                                                                                                                                                                              |
+| msys2-mingw64（MSYS2 MINGW64 原生）                               | ✅ 完成              | 全量 recipe 枚举构建 + 自带测试（libadwaita 闭包 42 recipe）                                                                                                                                                                                                                                                                                                                              |
 | msys2-ucrt64（MSYS2 UCRT64 原生）                                 | ✅ 完成              | 同 recipe 复用；UCRT 运行时，独立 sysroot（全链 39 recipe + 测试已复验）                                                                                                                                                                                                                                                                                      |
 | msys2-ucrt64 + `--force-cross`（Windows x64 内部 cross）          | 🧪 待 CI             | 复用 `msys2-ucrt64` 工具链；baseline `out/msys2-ucrt64` 作为 build machine 工具前缀，target 产物落 `out/msys2-ucrt64-cross`。`CFLAGS=-march=x86-64-v4` 只进 target 编译（Meson cross file / CMake toolchain / autotools 前缀），`native: true` 生成器仍用 baseline，构建期不执行 AVX-512 目标码                                                               |
-| linux-native（Linux 原生，x86_64 + aarch64）                      | ✅ 全链完成          | 同 recipe 复用，工具链 `target_os: linux`；Windows 专属补丁/选项/依赖已门控出本目标，Linux 侧的必需依赖、X11 客户端栈与 Mesa（GL/EGL 实现）**反向**门控/新增。`build libadwaita` 闭包 62 recipe 全绿，含 libadwaita 430 个子用例。CI 在 `ubuntu-latest` 与 `ubuntu-26.04-arm` 两个容器上全量构建                                                              |
-| linux-tools（native 工具前缀）                                    | ✅ 交叉前置          | 以 `glib-base` / `gdk-pixbuf` / `shared-mime-info` / `shaderc` 为入口的工具链闭包（实际 33 recipe，含 g-i/cairo/X11 依赖），给 cross 目标提供构建机可执行的 `glib-compile-resources`、`gdk-pixbuf-query-loaders`、`update-mime-database`、`glslc`。不是发布资产                                                                                               |
+| linux-native（Linux 原生，x86_64 + aarch64）                      | ✅ 全链完成          | 同 recipe 复用，工具链 `target_os: linux`；Windows 专属补丁/选项/依赖已门控出本目标，Linux 侧的必需依赖、X11 客户端栈与 Mesa（GL/EGL 实现）**反向**门控/新增。`build libadwaita` 闭包 63 recipe 全绿，含 libadwaita 430 个子用例。CI 在 `ubuntu-latest` 与 `ubuntu-26.04-arm` 两个容器上全量构建                                                              |
+| linux-tools（native 工具前缀）                                    | ✅ 交叉前置          | 以 `glib-base` / `gdk-pixbuf` / `shared-mime-info` / `shaderc` 为入口的工具链闭包（实际 34 recipe，含 g-i/cairo/X11 依赖），给 cross 目标提供构建机可执行的 `glib-compile-resources`、`gdk-pixbuf-query-loaders`、`update-mime-database`、`glslc`。不是发布资产                                                                                               |
 | linux-mingw-x64（Linux → Windows x64）                            | 🧪 本地到 gst；待 CI | mingw-w64 交叉 GCC，msvcrt CRT；目标侧依赖自建到 `out/linux-mingw-x64`。本地 Ubuntu 24.04 的 mingw-w64 11 头文件只能跑到 gst-plugins-bad；GTK 需 13+，CI 固定 `ubuntu-26.04`。UCRT 仍由 Windows 原生 `msys2-ucrt64` 提供                                                                                                                                      |
 | linux-aarch64（Linux x64 → aarch64）                              | ✅ 本地全链；待 CI   | `aarch64-linux-gnu` 交叉 GCC，glibc；目标侧依赖自建到 `out/linux-aarch64`，69 recipe 全链通过（跳过 target g-i/appstream）                                                                                                                                                                                                                                    |
 | linux-native + `--force-cross`（Linux x64 内部 cross，x86-64-v4） | ✅ 本地全链          | 复用 `linux-native` 工具链（无专用 toolchain 文件，与 Windows v4 同一机制）：native 工具来自 `out/linux-tools`，target 产物落 `out/linux-native-cross`，`CFLAGS=-march=x86-64-v4` 只进 target 编译。`needs_exe_wrapper=true`，构建期不执行 AVX-512 目标码——替代原先在无 AVX-512 runner 上必挂的 native v4。`libadwaita` 完整闭包通过（cross 跳过 target g-i） |
@@ -464,7 +464,7 @@ sudo dnf install nasm itstool python3-devel flex bison gperf
 sudo dnf install xorg-x11-server-Xvfb
 
 python -m gtkcross doctor -t linux-native        # 环境自检
-python -m gtkcross build libadwaita -t linux-native -j"$(nproc)"   # 全链（62 recipe）
+python -m gtkcross build libadwaita -t linux-native -j"$(nproc)"   # 全链（63 recipe）
 python -m gtkcross build pango -t linux-native   # 只到前段链（28 recipe，含 X11 栈——
                                               # cairo 在 Linux 上依赖它们）
 python -m gtkcross graph libadwaita -t linux-native   # Linux 计划里没有 DirectX 包，
@@ -501,7 +501,7 @@ PYTHONPATH=. python3 -m gtkcross build $(python3 -m gtkcross list | tail -n +2 |
 | 上游按 `host_machine.system()` 分叉出的**必需依赖**（Windows 上不进那个分支） | recipe 的 `for: [linux]` 块：gdk-pixbuf 补 `shared-mime-info`、关 `glycin`；libxml2 纠 `Iconv_IS_BUILT_IN`；gst 补 `-Dx11=enabled`                                                                                                                                                                                |
 | 窗口后端与 GL 实现也必须自建                                                  | 新增 X11 客户端栈 17 个 recipe + `mesa`（GL/EGL 实现，`softpipe` 路线**不需要 LLVM**），EGL 归 Mesa，`egl-headers` 收进 windows 块                                                                                                                                                                                |
 
-**当前状态：linux-native 全链已打通（`build libadwaita` 闭包 62 recipe），
+**当前状态：linux-native 全链已打通（`build libadwaita` 闭包 63 recipe），
 自带测试与端到端冒烟都过；Wayland 仍未开。**
 实测（Fedora 44，gcc 16.2.1 / meson 1.11.2 / cmake 4.3.0；本机有 clang 但
 **没有** `llvm-config`/`llvm-devel`，Mesa 走 softpipe 路线因此不需要它们）
@@ -518,7 +518,7 @@ gdk-pixbuf 23、shared-mime-info 8、gtk 1、**libadwaita 68 个测试程序 =
 `libX11`/`libXrandr`/`libXinerama`/Mesa `libGL` 的 GLX 通路（GLX 1.4）。
 
 闭包对比要看两个方向：Windows 两份各 42 recipe（含 `directx-headers`/
-`directxmath`、`egl-headers`），linux-native 是 62 recipe（含 X11 栈 17 个、
+`directxmath`、`egl-headers`），linux-native 是 63 recipe（含 X11 栈 17 个、
 `mesa`+`libdrm`+`libpciaccess`+`libxshmfence`、`libxml2`+`shared-mime-info`），
 两个方向的差集都已钉进 `tests/test_platform_gating.py`。
 
@@ -527,7 +527,7 @@ GTK 在 Linux 上必须有窗口后端（实测 `gdk/meson.build` 有
 Windows 宿主被上游自动关闭）——旧配方在 base 里把 x11/wayland/broadway 全写
 `false`，在 Linux 上必然 configure 失败，现已按平台分块：**x11=true、
 broadway=true、wayland=false**。Wayland 仍关着的原因写死在上游代码里：
-`gtk-4.24.0/meson.build:588` 的 `dependency('wayland-egl')` 既无
+`gtk-4.24.2/meson.build:588` 的 `dependency('wayland-egl')` 既无
 `required: false` 也没有对应 wrap，而 `wayland-egl.pc` 属 Mesa 的 wayland
 侧——要开 Wayland 需要先补 `wayland`/`libxkbcommon`/`wayland-protocols`
 并决定 Mesa 的 wayland 平台，清单见 [recipes/platform-notes.md](recipes/platform-notes.md) 末尾。
@@ -609,9 +609,9 @@ NOTES.md                    调查记录与笔记（本文件的记录性附录�
 
 ```yaml
 name: glib
-version: 2.90.0
+version: 2.90.2
 source:
-  url: https://download.gnome.org/sources/glib/2.90/glib-2.90.0.tar.xz
+  url: https://download.gnome.org/sources/glib/2.90/glib-2.90.2.tar.xz
 build: meson # meson | cmake | autotools
 deps: [zlib, libffi, pcre2, libiconv, gettext]
 # platforms: [linux]  # 可选：本包只在这些平台构建（不写 = 全平台）。CI 全量
@@ -705,7 +705,7 @@ ELF 侧的等价物是 **RUNPATH**（框架已代劳，见下），`LD_LIBRARY_P
 - **RUNPATH（框架已代劳，无需手动设置）**：非 Windows 目标的 `LDFLAGS` 带
   `-Wl,-rpath,$SYSROOT/lib`，产物自带 sysroot 搜索路径。实测完全空环境下也能
   运行自建工具：`env -i out/linux-native/bin/glib-compile-schemas --version` →
-  `2.90.0`；`env -i out/linux-native/bin/gio queryinfo …` 正常输出；
+  `2.90.2`；`env -i out/linux-native/bin/gio queryinfo …` 正常输出；
   `readelf -d libglib-2.0.so` 的 RUNPATH 即 `$SYSROOT/lib`。
   这条不是便利性的点缀：glib 自带测试里有两处用**清洗过的环境**启动子进程
   （`gschema-compile.c` 的 `execve(..., (gchar *[]){NULL})`、`gsubprocess` 的
@@ -738,17 +738,25 @@ ELF 侧的等价物是 **RUNPATH**（框架已代劳，见下），`LD_LIBRARY_P
 
 ## 版本与来源说明
 
-- 版本对齐 MSYS2 当前包（`pacman -Si mingw-w64-x86_64-<pkg>`）与 gvsbuild，
-  定期以 MSYS2 仓库为参照升级；`versions.lock.yaml` 锁定每个 recipe 的 sha256。
+- 版本以各上游当前**稳定**发布为准（不跟随 GNOME 的奇数开发系列、GStreamer
+  1.29、libfyaml 1.0.0-rc 等预发布版）；`versions.lock.yaml` 锁定每个 recipe 的
+  sha256。
+- 下载源优先官方地址：GNOME `download.gnome.org`、`x.org`、freedesktop
+  GitLab/GitHub、GNU ftp、项目自己的 release 资产。此前因本地网络退到 Debian
+  pool 的 cairo/pixman/libepoxy/appstream 已全部改回官方地址；SourceForge、
+  codeload 直链与 `gitlab.freedesktop.org` 的临时归档也一并换成上游 release
+  资产或官方仓库 tag 归档（GitHub runner 没有这些访问限制）。
 - appstream 链（libxml2 → libxmlb → libfyaml → curl → appstream，另有 xz）自
   libadwaita **1.10.0 起已脱离依赖闭包**：upstream 把 appstream 换成 vendored 的
   **ministream**（tarball 内含完整源码，以 `install-profile=vendored-no-excludelibs`
   - `default_library=static` 内置静态链接，不安装、不产出额外 DLL，测试数 408 → 430）。
     这些 recipe 仍保留在仓库中（可独立构建），但 `build libadwaita` 不再触及；
     `patches/libadwaita-0001-remove-appstream.patch` 随之彻底失去用途。
-    原 appstream 链的替代源记录：gitlab.freedesktop.org 归档有登录墙 → 改用
-    Debian pool orig 包（pixman/cairo/libepoxy/appstream）；cairographics.org
-    不可达 → Debian pool。
+- shared-mime-info 2.5.1 的测试通过 wrap-git 拉取 xdgmime master；仓库新增
+  `xdgmime` recipe 固定到官方 commit，再由 `submodules:` 注入
+  `subprojects/xdgmime`，保持构建期完全离线、可复现。xdgmime 是 POSIX-only
+  （`<fnmatch.h>`），故该 recipe 与这 17 项测试只在 Linux 侧启用；Windows
+  侧用 `-Dbuild-tests=false` 只构建数据与 `update-mime-database`。
 - 变更 recipe 版本后需同步 `versions.lock.yaml`（sha256），并清空对应
   `build/<target>/<recipe>` 重建（stamp 不感知版本变化）。
 
@@ -759,25 +767,25 @@ ELF 侧的等价物是 **RUNPATH**（框架已代劳，见下），`LD_LIBRARY_P
 
 | recipe         | 版本      |     | recipe                | 版本      |
 | -------------- | --------- | --- | --------------------- | --------- |
-| zlib           | 1.3.2     |     | fontconfig            | 2.18.3    |
-| libffi         | 3.8.0     |     | libpng                | 1.6.58    |
-| pcre2          | 10.47     |     | pixman                | 0.46.4    |
-| libiconv       | 1.19      |     | libjpeg-turbo         | 3.2.0     |
-| gettext        | 0.24      |     | libtiff               | 4.7.2     |
-| glib           | 2.90.0    |     | cairo                 | 1.18.4    |
-| expat          | 2.8.3     |     | pango                 | 1.58.2    |
-| freetype       | 2.14.3    |     | gdk-pixbuf            | 2.44.7    |
-| harfbuzz       | 14.3.1    |     | graphene              | 1.10.8    |
-| fribidi        | 1.0.16    |     | json-glib             | 1.10.8    |
-| libepoxy       | 1.5.10    |     | gtk                   | 4.24.0    |
+| zlib           | 1.4       |     | fontconfig            | 2.18.4    |
+| libffi         | 3.8.2     |     | libpng                | 1.6.59    |
+| pcre2          | 10.49     |     | pixman                | 0.46.4    |
+| libiconv       | 1.19.1    |     | libjpeg-turbo         | 3.2.1     |
+| gettext        | 1.0       |     | libtiff               | 4.7.2     |
+| glib           | 2.90.2    |     | cairo                 | 1.18.6    |
+| expat          | 2.11.0    |     | pango                 | 1.58.2    |
+| freetype       | 2.15.0    |     | gdk-pixbuf            | 2.44.8    |
+| harfbuzz       | 15.2.0    |     | graphene              | 1.10.8    |
+| fribidi        | 1.0.18    |     | json-glib             | 1.10.8    |
+| libepoxy       | 1.5.10    |     | gtk                   | 4.24.2    |
 | libadwaita     | 1.10.0    |     | gobject-introspection | 1.86.0    |
-| vulkan-headers | 1.4.357.0 |     | vulkan-loader         | 1.4.357.0 |
-| spirv-headers  | 1.4.357.0 |     | spirv-tools           | 1.4.357.0 |
-| glslang        | 1.4.357.0 |     | shaderc               | 2026.3    |
-| libxml2        | 2.15.3    |     | libxmlb               | 0.3.28    |
-| libfyaml       | 0.9.5     |     | curl                  | 8.21.0    |
-| appstream      | 1.1.6     |     | directx-headers       | 1.611.0   |
-| xz (liblzma)   | 5.8.1     |     |                       |           |
+| vulkan-headers | 1.4.363.0 |     | vulkan-loader         | 1.4.363.0 |
+| spirv-headers  | 1.4.363.0 |     | spirv-tools           | 2026.4    |
+| glslang        | 16.7.0    |     | shaderc               | 2026.4    |
+| libxml2        | 2.15.4    |     | libxmlb               | 0.3.30    |
+| libfyaml       | 0.9.6     |     | curl                  | 8.23.0    |
+| appstream      | 1.2.3     |     | directx-headers       | 1.620.2   |
+| xz (liblzma)   | 5.8.4     |     | directxmath           | jun2026   |
 
 ### linux-native 额外的包（2026-09-29 新增，版本对齐 x.org / Mesa 上游）
 
@@ -787,17 +795,17 @@ MSYS2 的 X11 是走 Win32 API 的移植版，不适合作为 Linux 侧版本基
 
 | recipe           | 版本   |     | recipe       | 版本    |
 | ---------------- | ------ | --- | ------------ | ------- |
-| util-macros      | 1.20.2 |     | libxrender   | 0.9.12  |
-| xorgproto        | 2025.1 |     | libxi        | 1.8.3   |
+| util-macros      | 1.20.2 |     | libxrender   | 0.9.13  |
+| xorgproto        | 2026.1 |     | libxi        | 1.8.4   |
 | xtrans           | 1.6.0  |     | libxrandr    | 1.5.5   |
 | libpthread-stubs | 0.5    |     | libxcursor   | 1.2.3   |
 | xcb-proto        | 1.17.0 |     | libxdamage   | 1.1.7   |
 | libxau           | 1.0.12 |     | libxinerama  | 1.1.6   |
 | libxcb           | 1.17.0 |     | libxxf86vm   | 1.1.7   |
-| libx11           | 1.8.13 |     | libpciaccess | 0.19    |
+| libx11           | 1.8.14 |     | libpciaccess | 0.19    |
 | libxext          | 1.3.7  |     | libdrm       | 2.4.134 |
 | libxfixes        | 6.0.2  |     | libxshmfence | 1.3.3   |
-|                  |        |     | **mesa**     | 26.2.3  |
+|                  |        |     | **mesa**     | 26.3.1  |
 
 ## 当前已完成链（msys2-mingw64 / msys2-ucrt64，闭包 42 recipe）
 
@@ -825,7 +833,7 @@ tag 归档不含 git submodule，由框架 `submodules` 字段从已构建依赖
 
 媒体链各包的构建开关、EGL 现状与逐次验证范围见 [NOTES.md](NOTES.md)。
 
-## linux-native 的依赖链（63 recipes，多出的 22 个都是 Linux 侧专属）
+## linux-native 的依赖链（63 recipes，多出的 24 个都是 Linux 侧专属）
 
 Windows 那 42 个 recipe 里，除 `directx-headers`/`directxmath`/`egl-headers`
 外全部复用；linux-native 的闭包在此基础上增加：

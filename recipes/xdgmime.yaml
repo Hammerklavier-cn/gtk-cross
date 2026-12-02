@@ -1,0 +1,15 @@
+name: xdgmime
+version: a3d6162
+source:
+  # shared-mime-info 2.5.1 的测试用 subproject('xdgmime')，其 wrap 文件指向
+  # gitlab.freedesktop.org 的 master（未固定、构建期 git clone）。这里改为
+  # 固定到官方 xdg/xdgmime 仓库的 commit 归档，由 shared-mime-info 的
+  # submodules: 复制到 subprojects/xdgmime；测试因此完全离线且可复现。
+  url: https://gitlab.freedesktop.org/xdg/xdgmime/-/archive/a3d6162494270676fdfeb923cb0900517c4bd72f/xdgmime-a3d6162494270676fdfeb923cb0900517c4bd72f.tar.gz
+build: meson
+# 只作为 Linux 侧 shared-mime-info 测试 subproject 的源码载体：上游没有
+# install 目标，构建产物不进 sysroot。源码是 POSIX-only（<fnmatch.h>），
+# Windows 不构建。
+platforms: [linux]
+test:
+  enabled: false

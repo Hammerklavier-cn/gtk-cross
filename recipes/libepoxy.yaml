@@ -1,8 +1,9 @@
 name: libepoxy
 version: 1.5.10
 source:
-  # github release 404；freedesktop GitLab 归档有登录墙，用 Debian pool orig 包
-  url: https://deb.debian.org/debian/pool/main/libe/libepoxy/libepoxy_1.5.10.orig.tar.gz
+  # 官方 GitHub 仓库 tag 归档（1.5.10 是该 tag 的最新发布；上游未附
+  # release 资产，tag 归档即完整源码）。
+  url: https://github.com/anholt/libepoxy/archive/refs/tags/1.5.10.tar.gz
 build: meson
 # EGL 的取法按平台分块（两平台的 EGL 供给者本来就不同，写在一起会误导）：
 #   * Windows：EGL 头与 egl.pc 来自本项目自建的 egl-headers recipe（Khronos

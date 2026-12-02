@@ -9,11 +9,12 @@
 专有源文件 ⇒ 只在 Windows 上有作用；补丁改的是上游与平台无关的分支（典型是
 "静态构建时不产出共享变体"）⇒ 跨平台。
 
-## Windows 专属（10 个，只在 windows 家族或精确 msvcrt cross target 生效）
+## Windows 专属（11 个，只在 windows 家族或精确 msvcrt cross target 生效）
 
 | 补丁 | 归属 | 上游分支 / 生效条件 |
 | --- | --- | --- |
 | `glib-0001-win32-package-parser-no-winrt.patch` | **linux-mingw-x64**（精确 target，不是整个 windows 家族） | Ubuntu 24.04 的 mingw-w64 11 头文件没有 WinRT generated headers；Meson 探测 `windows.applicationmodel.core.h` 失败时改用 stub，原生 MSYS2 有头文件不打 |
+| `directx-headers-0001-use-platform-d3d12shader.patch` | windows | 1.620.2 的 `d3dx12_state_object.h` 改为包含平台的 `<d3d12shader.h>`，避免与 mingw `d3dcompiler.h` 拉入的 WIDL 版重复定义 `D3D12_SHADER_VERSION_TYPE`；DirectX-Headers recipe 本身只属于 Windows |
 | `fontconfig-0001-install-conf-d-as-regular-files.patch` | windows | 改 `conf.d/link_confs.py` 里 `os.symlink` 的 `NotImplementedError` / `winerror 1314` 兜底分支 |
 | `fontconfig-0002-absolute-confdir-in-fonts-conf.patch` | windows | 去掉上游"剥离 prefix 变相对路径"的逻辑；Linux 上编译内置 `FONTCONFIG_PATH` 即 `$SYSROOT/etc`，相对 include 本就能落地 |
 | `gst-plugins-bad-0001-check-xaml-interop-header.patch` | windows | 给 WinRT d3d11 探测加头文件判定；Linux 不编译该分支 |
@@ -30,10 +31,11 @@
 | --- | --- | --- |
 | `adwaita-icon-theme-0001-skip-icon-cache-in-cross.patch` | **所有 cross（`for: [cross]`）** | 上游 Meson install script 会执行 target `gtk4-update-icon-cache`；补丁在 `meson.is_cross_build()` 时跳过，原生构建保留缓存生成 |
 
-## 跨平台（4 个 patch 文件，base `patches:`，两个平台都打；libpng 两条）
+## 跨平台（5 个 patch 文件，base `patches:`，两个平台都打；libpng 两条）
 
 | 补丁 | 动机 |
 | --- | --- |
+| `appstream-0001-gio-unix-optional.patch` | 1.2.3 顶层无条件要求 `gio-unix-2.0`，但只有 `compose` 使用（本 recipe 关闭）；Windows 没有 gio-unix，改为只在 `compose=true` 时必需 |
 | `libpng-0001-tests-against-static-library.patch` | 本框架 `default_library: static` → `PNG_SHARED=OFF`，上游把测试段门控在 `PNG_SHARED` 上会静默跳过 37 项自带测试。与平台无关，与"静态优先"有关 |
 | `libpng-0002-pngvalid-drop-loop-vectorization.patch` | GCC 16 + `-O3` + AVX2 目标（CI 的 x86-64-v3 变体，2026-10-31 实拍）会把 pngvalid 的 cexcept setjmp/longjmp 错误处理编到运行期不稳（同一二进制约 30% 的运行 SIGSEGV）。只对该测试源加 `-fno-tree-vectorize`，库本体与 CI 的 CFLAGS 不动。成因是编译器代码生成而非平台分支，故放 base 两平台同打（Linux 归属见下段） |
 | `spirv-tools-0001-skip-shared-variant.patch` | 静态构建下不产出 `SPIRV-Tools-shared`（上游无条件 `add_library(... SHARED)`） |

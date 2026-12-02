@@ -227,6 +227,44 @@ cairo_win32_font_face_create_for_logfontw_hfont`；二进制实证：自建
 
 ## 版本升级说明（按时间累积）
 
+> 依赖全面升级（2026-12-02，PR `deps/upgrade-all-2026-12`）：除已是最新稳定版
+> 的 libadwaita 1.10.0 / gobject-introspection 1.86.0 / graphene 1.10.8 /
+> json-glib 1.10.8 / pango 1.58.2 / libtiff 4.7.2 / libvpx 1.17.0 / libogg
+> 1.3.6 / libopus 1.6.1 / libvorbis 1.3.7 / libdrm 2.4.134 / libepoxy 1.5.10
+> / pixman 0.46.4 外，其余 recipe 全部升到上游当前稳定版：gtk 4.24.2、
+> glib 2.90.2、gstreamer 1.28.9、harfbuzz 15.2.0、cairo 1.18.6、mesa 26.3.1、
+> openssl 4.1.1、curl 8.23.0、gettext 1.0、expat 2.11.0、pcre2 10.49、zlib 1.4、
+> xz 5.8.4、libpng 1.6.59、fontconfig 2.18.4、freetype 2.15.0、libffi 3.8.2、
+> libxml2 2.15.4、libxmlb 0.3.30、libfyaml 0.9.6、appstream 1.2.3、
+> adwaita-icon-theme 51.0、Vulkan/SPIR-V 1.4.363.0（SPIRV-Tools 2026.4 /
+> glslang 16.7.0 / shaderc 2026.4）、xorgproto 2026.1、libX11 1.8.14、
+> libXi 1.8.4、libXrender 0.9.13 等。未跟随 GNOME 的奇数开发系列
+> （gtk 4.25 / glib 2.91）、GStreamer 1.29 与 libfyaml 1.0.0-rc2。
+> 下载源统一回官方地址：cairo 用 cairographics.org release 资产，pixman 用
+> freedesktop GitLab tag 归档，libepoxy/libpng/appstream/freetype 用上游
+> GitHub 仓库归档，fontconfig 用 GitLab release 的 generic package 资产，
+> xz/zlib/openssl/curl 等用 GitHub release 源码资产；原先为本地网络退到的
+> Debian pool / SourceForge / codeload 直链已全部移除（GitHub runner 没有这些
+> 访问限制）。shared-mime-info 2.5.1 的测试会经 wrap-git 拉 xdgmime master；
+> 新增 `xdgmime` recipe 固定到官方仓库 commit，并用 `submodules:` 注入
+> `subprojects/xdgmime`，保持离线可复现；xdgmime 是 POSIX-only（直接
+> `#include <fnmatch.h>`），所以它和 shared-mime-info 的 17 项测试只在
+> Linux 侧启用，Windows 侧用 `-Dbuild-tests=false` 只构建数据与工具。
+> 补丁逐一在新源码上复验：gtk、glib、
+> fontconfig、libpng、zlib、gst-plugins-bad、shaderc、spirv-tools 均可直接
+> 应用；vulkan-loader 的 `loader_windows.c` 上下文随上游重命名
+> （`hinst` → `hinstance`）漂移，补丁 hunk 已按 1.4.363.0 更新。
+> 另有两处由新版本暴露的构建修复：libfyaml 0.9.6 的 fy-tool 静态链接需要
+> `-lm`，框架把 Linux 的 `-lm` 放在 LDFLAGS 前部、不参与对象文件之前的
+> 静态库解析，recipe 对 linux 追加 `CMAKE_C_STANDARD_LIBRARIES=-lm`；
+> DirectX-Headers 1.620.2 新增 `d3d12shader.h`，与 mingw 的 WIDL 版 guard
+> 不同会在 gst 的 d3d12 转换器里重复定义枚举，补丁让 `d3dx12_state_object.h`
+> 使用平台的 `<d3d12shader.h>`。appstream 1.2.3 顶层无条件
+> `dependency('gio-unix-2.0')`，但只有 `compose`（本 recipe 关闭）使用它；
+> Windows 没有 gio-unix，补丁改为只在 compose=true 时必需。Windows CI 同时
+> 显式安装 `flex`/`bison`（gobject-introspection 的 scannerparser/scannerlexer
+> 在 setup 阶段就要求）。
+>
 > 升级说明：本轮新增 appstream 链（libxml2/libxmlb/libfyaml/curl/appstream），
 > libadwaita 不再采用移除 appstream 的补丁（保留 `adw_*_new_from_appdata`
 > 等 appdata API，供 libadwaita-rs 绑定链接）；其完整测试套件当时 408 项全过
@@ -510,12 +548,13 @@ pick-up 在 Windows 上启动时报「无法定位程序输入点
 
 ## 运行期数据包（2026-09-27 新增）
 
-- **shared-mime-info 2.4**：`-Dupdate-mimedb=true` 在安装后生成
+- **shared-mime-info 2.5.1**：`-Dupdate-mimedb=true` 在安装后生成
   `share/mime/mime.cache`。此前 sysroot 里没有任何 mime 库，GIO 的
   `g_content_type_guess()` 基本失效（文件选择器的 MIME 过滤器、拖放类型判定、
-  默认应用查找都受影响）。自带测试 8 项全过；实测 `gio info -a
+  默认应用查找都受影响）。自带测试 17 项全过（2.5 起 xdgmime 子项目已固定
+  版本，见「版本升级说明」）；实测 `gio info -a
   standard::content-type` 的结果与 MSYS2 系统 mime 库逐项一致。
-- **adwaita-icon-theme 49.0**：`share/icons/Adwaita` 共 799 个文件（713 SVG），
+- **adwaita-icon-theme 51.0**：`share/icons/Adwaita` 共 833 个文件（717 SVG），
   post_install 用 gtk4-update-icon-cache 生成 `icon-theme.cache`。归档里的 2 个
   symlink（如 `scalable/status/folder-open.svg`）在本机无符号链接权限时由
   CPython tarfile 自身退化为"复制目标内容"（`TarFile.makelink_with_filter`），

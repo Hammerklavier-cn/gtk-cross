@@ -1,7 +1,7 @@
 name: libfyaml
-version: 0.9.5
+version: 0.9.6
 source:
-  url: https://github.com/pantoniou/libfyaml/releases/download/v0.9.5/libfyaml-0.9.5.tar.gz
+  url: https://github.com/pantoniou/libfyaml/releases/download/v0.9.6/libfyaml-0.9.6.tar.gz
 build: cmake
 cmake:
   defines:
@@ -9,3 +9,14 @@ cmake:
     BUILD_SHARED_LIBS: "OFF"
     # libfyaml 用 CMake 标准 BUILD_TESTING（测试依赖 check 框架 FetchContent 拉取）
     BUILD_TESTING: "OFF"
+# 0.9.6 的 fy-walk.c 用了 trunc()，静态链接时必须有 -lm。框架把 Linux 的 -lm
+# 放在 LDFLAGS 最前面（对象文件之前），而 fy-tool 等可执行文件按
+# `... objects -o fy-tool libfyaml.a` 链接，前置的 -lm 不会参与静态库解析；
+# Conda/Ubuntu 的 ld 因而报 undefined reference to `trunc`（Fedora 的 glibc
+# 恰好能从 libc 兜底，本地不暴露）。CMAKE_C_STANDARD_LIBRARIES 会被 CMake
+# 追加到每条链接命令的**末尾**，正好补上静态库之后的 -lm。
+targets:
+  - for: [linux]
+    cmake:
+      defines:
+        CMAKE_C_STANDARD_LIBRARIES: "-lm"

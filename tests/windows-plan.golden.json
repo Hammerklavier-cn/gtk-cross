@@ -176,7 +176,7 @@
       },
       "appstream": {
         "build": "meson",
-        "configure_cmd": "meson setup @ROOT@/build/msys2-mingw64/appstream/build @ROOT@/build/msys2-mingw64/appstream/src --prefix=@ROOT@/out/msys2-mingw64 --libdir=lib -Dbuildtype=release -Ddefault_library=static -Dprefer_static=false -Dsystemd=false -Dapidocs=false -Dinstall-docs=false -Ddocs=false -Dman=false -Dqt=false -Dvapi=false -Dgir=false -Dstemming=false -Dsvg-support=false -Dzstd-support=false -Dapt-support=false -Dcompose=false -Ddisplay-detection=none -Dblake3-support=false -Dbash-completion=false -Dstatic-analysis=false -Dmaintainer=false -Dtools=false ",
+        "configure_cmd": "meson setup @ROOT@/build/msys2-mingw64/appstream/build @ROOT@/build/msys2-mingw64/appstream/src --prefix=@ROOT@/out/msys2-mingw64 --libdir=lib -Dbuildtype=release -Ddefault_library=static -Dprefer_static=false -Dsystemd=false -Dapidocs=false -Dinstall-docs=false -Ddocs=false -Dman=false -Dqt=false -Dvapi=false -Dgir=false -Dstemming=false -Dzstd-support=false -Dapt-support=false -Dcompose=false -Ddisplay-detection=none -Dblake3-support=false -Dbash-completion=false -Dstatic-analysis=false -Dmaintainer=false -Dtools=false ",
         "data": {
           "install_files": {},
           "text_files": {}
@@ -191,7 +191,9 @@
         ],
         "known_failures": [],
         "libtype": "static",
-        "patches": [],
+        "patches": [
+          "appstream-0001-gio-unix-optional.patch"
+        ],
         "platforms": [],
         "post_install": [],
         "submodules": {},
@@ -253,7 +255,9 @@
         "deps": [],
         "known_failures": [],
         "libtype": "static",
-        "patches": [],
+        "patches": [
+          "directx-headers-0001-use-platform-d3d12shader.patch"
+        ],
         "platforms": [
           "windows"
         ],
@@ -1575,7 +1579,7 @@
       },
       "shared-mime-info": {
         "build": "meson",
-        "configure_cmd": "env GETTEXTDATADIR=\"@ROOT@/build/msys2-mingw64/shared-mime-info/src/data\" meson setup @ROOT@/build/msys2-mingw64/shared-mime-info/build @ROOT@/build/msys2-mingw64/shared-mime-info/src --prefix=@ROOT@/out/msys2-mingw64 --libdir=lib -Dbuildtype=release -Ddefault_library=static -Dprefer_static=false -Dbuild-tools=true -Dbuild-translations=true -Dbuild-tests=true -Dupdate-mimedb=true ",
+        "configure_cmd": "env GETTEXTDATADIR=\"@ROOT@/build/msys2-mingw64/shared-mime-info/src/data\" meson setup @ROOT@/build/msys2-mingw64/shared-mime-info/build @ROOT@/build/msys2-mingw64/shared-mime-info/src --prefix=@ROOT@/out/msys2-mingw64 --libdir=lib -Dbuildtype=release -Ddefault_library=static -Dprefer_static=false -Dbuild-tools=true -Dbuild-translations=true -Dbuild-spec=false -Dupdate-mimedb=true -Dbuild-tests=false ",
         "data": {
           "install_files": {},
           "text_files": {}
@@ -1708,6 +1712,26 @@
         "deps": [
           "util-macros"
         ],
+        "known_failures": [],
+        "libtype": "static",
+        "patches": [],
+        "platforms": [
+          "linux"
+        ],
+        "post_install": [],
+        "submodules": {},
+        "test_cmd": null,
+        "test_enabled": false,
+        "test_env": {}
+      },
+      "xdgmime": {
+        "build": "meson",
+        "configure_cmd": "meson setup @ROOT@/build/msys2-mingw64/xdgmime/build @ROOT@/build/msys2-mingw64/xdgmime/src --prefix=@ROOT@/out/msys2-mingw64 --libdir=lib -Dbuildtype=release -Ddefault_library=static -Dprefer_static=false  ",
+        "data": {
+          "install_files": {},
+          "text_files": {}
+        },
+        "deps": [],
         "known_failures": [],
         "libtype": "static",
         "patches": [],
@@ -1981,7 +2005,7 @@
       },
       "appstream": {
         "build": "meson",
-        "configure_cmd": "meson setup @ROOT@/build/msys2-ucrt64/appstream/build @ROOT@/build/msys2-ucrt64/appstream/src --prefix=@ROOT@/out/msys2-ucrt64 --libdir=lib -Dbuildtype=release -Ddefault_library=static -Dprefer_static=false -Dsystemd=false -Dapidocs=false -Dinstall-docs=false -Ddocs=false -Dman=false -Dqt=false -Dvapi=false -Dgir=false -Dstemming=false -Dsvg-support=false -Dzstd-support=false -Dapt-support=false -Dcompose=false -Ddisplay-detection=none -Dblake3-support=false -Dbash-completion=false -Dstatic-analysis=false -Dmaintainer=false -Dtools=false ",
+        "configure_cmd": "meson setup @ROOT@/build/msys2-ucrt64/appstream/build @ROOT@/build/msys2-ucrt64/appstream/src --prefix=@ROOT@/out/msys2-ucrt64 --libdir=lib -Dbuildtype=release -Ddefault_library=static -Dprefer_static=false -Dsystemd=false -Dapidocs=false -Dinstall-docs=false -Ddocs=false -Dman=false -Dqt=false -Dvapi=false -Dgir=false -Dstemming=false -Dzstd-support=false -Dapt-support=false -Dcompose=false -Ddisplay-detection=none -Dblake3-support=false -Dbash-completion=false -Dstatic-analysis=false -Dmaintainer=false -Dtools=false ",
         "data": {
           "install_files": {},
           "text_files": {}
@@ -1996,7 +2020,9 @@
         ],
         "known_failures": [],
         "libtype": "static",
-        "patches": [],
+        "patches": [
+          "appstream-0001-gio-unix-optional.patch"
+        ],
         "platforms": [],
         "post_install": [],
         "submodules": {},
@@ -2058,7 +2084,9 @@
         "deps": [],
         "known_failures": [],
         "libtype": "static",
-        "patches": [],
+        "patches": [
+          "directx-headers-0001-use-platform-d3d12shader.patch"
+        ],
         "platforms": [
           "windows"
         ],
@@ -3378,7 +3406,7 @@
       },
       "shared-mime-info": {
         "build": "meson",
-        "configure_cmd": "env GETTEXTDATADIR=\"@ROOT@/build/msys2-ucrt64/shared-mime-info/src/data\" meson setup @ROOT@/build/msys2-ucrt64/shared-mime-info/build @ROOT@/build/msys2-ucrt64/shared-mime-info/src --prefix=@ROOT@/out/msys2-ucrt64 --libdir=lib -Dbuildtype=release -Ddefault_library=static -Dprefer_static=false -Dbuild-tools=true -Dbuild-translations=true -Dbuild-tests=true -Dupdate-mimedb=true ",
+        "configure_cmd": "env GETTEXTDATADIR=\"@ROOT@/build/msys2-ucrt64/shared-mime-info/src/data\" meson setup @ROOT@/build/msys2-ucrt64/shared-mime-info/build @ROOT@/build/msys2-ucrt64/shared-mime-info/src --prefix=@ROOT@/out/msys2-ucrt64 --libdir=lib -Dbuildtype=release -Ddefault_library=static -Dprefer_static=false -Dbuild-tools=true -Dbuild-translations=true -Dbuild-spec=false -Dupdate-mimedb=true -Dbuild-tests=false ",
         "data": {
           "install_files": {},
           "text_files": {}
@@ -3511,6 +3539,26 @@
         "deps": [
           "util-macros"
         ],
+        "known_failures": [],
+        "libtype": "static",
+        "patches": [],
+        "platforms": [
+          "linux"
+        ],
+        "post_install": [],
+        "submodules": {},
+        "test_cmd": null,
+        "test_enabled": false,
+        "test_env": {}
+      },
+      "xdgmime": {
+        "build": "meson",
+        "configure_cmd": "meson setup @ROOT@/build/msys2-ucrt64/xdgmime/build @ROOT@/build/msys2-ucrt64/xdgmime/src --prefix=@ROOT@/out/msys2-ucrt64 --libdir=lib -Dbuildtype=release -Ddefault_library=static -Dprefer_static=false  ",
+        "data": {
+          "install_files": {},
+          "text_files": {}
+        },
+        "deps": [],
         "known_failures": [],
         "libtype": "static",
         "patches": [],

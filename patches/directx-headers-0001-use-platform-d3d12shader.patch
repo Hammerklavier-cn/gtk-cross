@@ -1,0 +1,27 @@
+From: gtk-cross <noreply@localhost>
+Subject: [PATCH] d3dx12 state object: use the platform d3d12shader.h
+
+DirectX-Headers 1.620.2's d3dx12_state_object.h includes its own
+"d3d12shader.h".  gst-plugins-bad's d3dshader library also includes
+mingw-w64's <d3dcompiler.h>, which pulls in mingw's WIDL-generated
+<d3d12shader.h>; that header uses the separate guard __d3d12shader_h__,
+so both headers define D3D12_SHADER_VERSION_TYPE and the d3d12 converter
+translation units fail with "multiple definition of 'enum
+D3D12_SHADER_VERSION_TYPE'".
+
+Before 1.620.2 DirectX-Headers did not ship d3d12shader.h at all and the
+mingw copy was used, so switch this one include to the angle-bracket form
+and let the platform/mingw header win.  GTK itself only includes
+<directx/d3d12.h> and is unaffected.
+
+--- a/include/directx/d3dx12_state_object.h
++++ b/include/directx/d3dx12_state_object.h
+@@ -15,7 +15,7 @@
+ #include "d3d12.h"
+ #include "d3dx12_core.h"
+ 
+-#include "d3d12shader.h"
++#include <d3d12shader.h>
+ 
+ //================================================================================================
+ // D3DX12 State Object Creation Helpers

@@ -261,9 +261,9 @@ util-macros → xorgproto → xtrans → libpthread-stubs → xcb-proto → libx
 
 版本对齐 **x.org 上游发布**（不是 MSYS2）：MSYS2 的 `mingw-w64-*libX11` 是走
 Win32 API 的移植版，拿它当 Linux 侧版本基准是错的。实测取值：util-macros 1.20.2、
-xorgproto 2025.1、xtrans 1.6.0、libpthread-stubs **0.5**（不是流传的 0.4，上游
-索引里没有 0.4）、xcb-proto/libxcb 1.17.0、libXau 1.0.12、libX11 1.8.13、
-libXext 1.3.7、libXfixes 6.0.2、libXrender 0.9.12、libXi 1.8.3、libXrandr 1.5.5、
+xorgproto 2026.1、xtrans 1.6.0、libpthread-stubs **0.5**（不是流传的 0.4，上游
+索引里没有 0.4）、xcb-proto/libxcb 1.17.0、libXau 1.0.12、libX11 1.8.14、
+libXext 1.3.7、libXfixes 6.0.2、libXrender 0.9.13、libXi 1.8.4、libXrandr 1.5.5、
 libXcursor 1.2.3、libXdamage 1.1.7、libXinerama 1.1.6。
 
 ### 构建引擎按实测的归档内容选，不按印象
@@ -327,7 +327,7 @@ libxcb 构建期按 `xcb-proto.pc` 里的路径取用（实测目录存在）。
   `cairo-xcb.pc`、`cairo-xcb-shm.pc`（cairo 1.18.4 的
   `xlib`/`xcb` 是 feature 型选项，`xlib-xcb` 默认 disabled 保持不动；
   老 cairo 的 `xlib-xrender` 选项名在本版本**不存在**）。
-- GTK 的 x11 依赖清单与版本号取自 `gtk-4.24.0/meson.build`：`:599-608`
+- GTK 的 x11 依赖清单与版本号取自 `gtk-4.24.2/meson.build`：`:599-608`
   （xrandr>=1.2.99、x11、xrender、xi、xext、xcursor、xdamage、xfixes、fontconfig）、
   `:610` 的 `x11_pkgs`（含 xinerama）、`:657` 起还会
   `cc.has_header_symbol('X11/extensions/Xinerama.h','XineramaQueryExtension')`
@@ -342,7 +342,7 @@ libxcb 构建期按 `xcb-proto.pc` 里的路径取用（实测目录存在）。
    - `gst-plugins-base/src/gst-libs/gst/gl/meson.build:355-368` 在非 Windows 走
      `cc.find_library('GL')` + `cc.has_header('GL/gl.h')`，且 recipe 显式要求
      `gl_api=opengl` ⇒ 缺任一即 `error('Could not find requested OpenGL library')`；
-   - `gtk-4.24.0/meson.build:497-498` 的
+   - `gtk-4.24.2/meson.build:497-498` 的
      `dependency('gstreamer-gl-1.0', required: get_option('media-gstreamer'))`
      是硬要求 ⇒ 关 GL 等于关整个媒体后端（GtkMediaFile 一用就 g_error）；
    - 本机 `dnf repoquery --whatprovides "*/GL/gl.h"` 与 `"*/libGL.so"` 命中的都是
@@ -603,7 +603,7 @@ configure 期那几处 `run_command`**（那些是构建期硬门，探得到；
 ## linux-native 尚未打通的部分（下一轮）
 
 - ~~X11 客户端栈（从源码补）~~ **已落地**（见上面的 X11 一节）。剩下的是
-  **Wayland**，卡点现在比上一轮更具体：`gtk-4.24.0/meson.build:588` 的
+  **Wayland**，卡点现在比上一轮更具体：`gtk-4.24.2/meson.build:588` 的
   `wlegldep = dependency('wayland-egl')` **没有** `required: false`，GTK 自带
   subprojects 里也只有 `wayland.wrap` 与 `wayland-protocols.wrap`（实测清单）。
   `libwayland-egl` 属 Mesa 的 **wayland 平台**，而本轮只开了
@@ -636,7 +636,7 @@ configure 期那几处 `run_command`**（那些是构建期硬门，探得到；
   仍缺的是 **Vulkan 驱动/ICD**：`-Dvulkan-drivers=` 为空，所以 GTK 的 Vulkan
   渲染器运行期取不到物理设备——WSI 通了，但没有可呈现的设备。
 - ~~GTK4 在 Linux 上还会拉 `at-spi2-core`（无障碍）~~ **这条推测被证伪**：
-  在 `gtk-4.24.0` 的根 `meson.build` 里 grep `at-spi|dbus|accessibility`
+  在 `gtk-4.24.2` 的根 `meson.build` 里 grep `at-spi|dbus|accessibility`
   **零命中**（实测），4.24 的 AT-SPI 实现已在 GTK 树内，不需要外部 at-spi2-core
   与 dbus 库。留着这项会白白把两个包塞进闭包。
 - ~~libepoxy 在 Linux 上能否构建尚未实测~~ **已实测：能建，而且 EGL 必须开**。
