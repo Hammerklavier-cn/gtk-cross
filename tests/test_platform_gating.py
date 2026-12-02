@@ -249,8 +249,9 @@ class WindowsItemsDoNotLeak(unittest.TestCase):
         # 注：比的是集合——分组只是给读代码的人看原因，不代表顺序。
         self.assertEqual(
             set(plan) - set(planw),
-            # 1) gdk-pixbuf 在非 Windows 宿主必需 shared-mime-info（连带其依赖）
-            {"libxml2", "shared-mime-info"}
+            # 1) gdk-pixbuf 在非 Windows 宿主必需 shared-mime-info（连带其依赖）；
+            #    xdgmime 是 shared-mime-info 2.5 测试 subproject 的固定源码依赖
+            {"libxml2", "shared-mime-info", "xdgmime"}
             # 2) X 客户端栈：GTK 的 x11 后端 + cairo 的 xlib/xcb 表面
             | {
                 "util-macros", "xorgproto", "xtrans", "libpthread-stubs",

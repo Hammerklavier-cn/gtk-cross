@@ -1,8 +1,8 @@
 name: gtk
-version: 4.24.0
+version: 4.24.2
 source:
-  url: https://download.gnome.org/sources/gtk/4.24/gtk-4.24.0.tar.xz
-  sha256: 28ba4ac1c04f86eac09b79a163cb163a4c2b54442d9f7eccc04679062a581044
+  url: https://download.gnome.org/sources/gtk/4.24/gtk-4.24.2.tar.xz
+  sha256: 05561abc25d1b1400136bf79ab68830cb4b053d1922ae97e551b3f19755bf3cb
 build: meson
 # 动态：introspection 链（Gdk/Gsk/Gtk/后端 gir；上游 libgtk-4 本就是
 # shared_library，静态化无意义）

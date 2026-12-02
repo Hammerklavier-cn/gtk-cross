@@ -227,6 +227,31 @@ cairo_win32_font_face_create_for_logfontw_hfont`；二进制实证：自建
 
 ## 版本升级说明（按时间累积）
 
+> 依赖全面升级（2026-12-02，PR `deps/upgrade-all-2026-12`）：除已是最新稳定版
+> 的 libadwaita 1.10.0 / gobject-introspection 1.86.0 / graphene 1.10.8 /
+> json-glib 1.10.8 / pango 1.58.2 / libtiff 4.7.2 / libvpx 1.17.0 / libogg
+> 1.3.6 / libopus 1.6.1 / libvorbis 1.3.7 / libdrm 2.4.134 / libepoxy 1.5.10
+> / pixman 0.46.4 外，其余 recipe 全部升到上游当前稳定版：gtk 4.24.2、
+> glib 2.90.2、gstreamer 1.28.9、harfbuzz 15.2.0、cairo 1.18.6、mesa 26.3.1、
+> openssl 4.1.1、curl 8.23.0、gettext 1.0、expat 2.11.0、pcre2 10.49、zlib 1.4、
+> xz 5.8.4、libpng 1.6.59、fontconfig 2.18.4、freetype 2.15.0、libffi 3.8.2、
+> libxml2 2.15.4、libxmlb 0.3.30、libfyaml 0.9.6、appstream 1.2.3、
+> adwaita-icon-theme 51.0、Vulkan/SPIR-V 1.4.363.0（SPIRV-Tools 2026.4 /
+> glslang 16.7.0 / shaderc 2026.4）、xorgproto 2026.1、libX11 1.8.14、
+> libXi 1.8.4、libXrender 0.9.13 等。未跟随 GNOME 的奇数开发系列
+> （gtk 4.25 / glib 2.91）、GStreamer 1.29 与 libfyaml 1.0.0-rc2。
+> 下载源统一回官方地址：cairo 用 cairographics.org release 资产，pixman 用
+> freedesktop GitLab tag 归档，libepoxy/libpng/appstream/freetype 用上游
+> GitHub 仓库归档，fontconfig 用 GitLab release 的 generic package 资产，
+> xz/zlib/openssl/curl 等用 GitHub release 源码资产；原先为本地网络退到的
+> Debian pool / SourceForge / codeload 直链已全部移除（GitHub runner 没有这些
+> 访问限制）。shared-mime-info 2.5.1 的测试会经 wrap-git 拉 xdgmime master；
+> 新增 `xdgmime` recipe 固定到官方仓库 commit，并用 `submodules:` 注入
+> `subprojects/xdgmime`，保持离线可复现。补丁逐一在新源码上复验：gtk、glib、
+> fontconfig、libpng、zlib、gst-plugins-bad、shaderc、spirv-tools 均可直接
+> 应用；vulkan-loader 的 `loader_windows.c` 上下文随上游重命名
+> （`hinst` → `hinstance`）漂移，补丁 hunk 已按 1.4.363.0 更新。
+>
 > 升级说明：本轮新增 appstream 链（libxml2/libxmlb/libfyaml/curl/appstream），
 > libadwaita 不再采用移除 appstream 的补丁（保留 `adw_*_new_from_appdata`
 > 等 appdata API，供 libadwaita-rs 绑定链接）；其完整测试套件当时 408 项全过

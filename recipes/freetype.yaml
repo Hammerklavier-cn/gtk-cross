@@ -1,13 +1,10 @@
 name: freetype
-version: 2.14.3
+version: 2.15.0
 source:
-  url: https://download.savannah.gnu.org/releases/freetype/freetype-2.14.3.tar.xz
-  sha256: 36bc4f1cc413335368ee656c42afca65c5a3987e8768cc28cf11ba775e785a5f
-  mirrors:
-    # savannah 官方站长期过载（502 常见）；Debian 的 +dfsg 官方重打包仅移除
-    # 少量非自由文档，目录名与构建等价，由 deb.debian.org CDN 提供回退
-    - url: https://deb.debian.org/debian/pool/main/f/freetype/freetype_2.14.3+dfsg.orig.tar.xz
-      sha256: dc1bec263a6fffa436029efe6428f601d6b1a0b800837508ee3e49bbab8f1006
+  # 官方 GitHub 镜像仓库的 tag 归档。savannah 官方站长期过载（502 常见），
+  # GitHub 上的 freetype/freetype 是上游维护的同一代码库，产物等价。
+  url: https://github.com/freetype/freetype/archive/refs/tags/VER-2-15-0.tar.gz
+  sha256: 87c7f1f8699b91e89f773f7dcfa505b044e1dae67f62a55d4e29c3afdcac4fb8
 build: cmake
 # 动态：cairo 与 pango 都链接 freetype，静态化会让两者各持一份拷贝，
 # 而 FT_Face 会跨二者边界传递（pango 建 face → cairo-ft 使用）。
