@@ -9,11 +9,12 @@
 专有源文件 ⇒ 只在 Windows 上有作用；补丁改的是上游与平台无关的分支（典型是
 "静态构建时不产出共享变体"）⇒ 跨平台。
 
-## Windows 专属（10 个，只在 windows 家族或精确 msvcrt cross target 生效）
+## Windows 专属（11 个，只在 windows 家族或精确 msvcrt cross target 生效）
 
 | 补丁 | 归属 | 上游分支 / 生效条件 |
 | --- | --- | --- |
 | `glib-0001-win32-package-parser-no-winrt.patch` | **linux-mingw-x64**（精确 target，不是整个 windows 家族） | Ubuntu 24.04 的 mingw-w64 11 头文件没有 WinRT generated headers；Meson 探测 `windows.applicationmodel.core.h` 失败时改用 stub，原生 MSYS2 有头文件不打 |
+| `directx-headers-0001-use-platform-d3d12shader.patch` | windows | 1.620.2 的 `d3dx12_state_object.h` 改为包含平台的 `<d3d12shader.h>`，避免与 mingw `d3dcompiler.h` 拉入的 WIDL 版重复定义 `D3D12_SHADER_VERSION_TYPE`；DirectX-Headers recipe 本身只属于 Windows |
 | `fontconfig-0001-install-conf-d-as-regular-files.patch` | windows | 改 `conf.d/link_confs.py` 里 `os.symlink` 的 `NotImplementedError` / `winerror 1314` 兜底分支 |
 | `fontconfig-0002-absolute-confdir-in-fonts-conf.patch` | windows | 去掉上游"剥离 prefix 变相对路径"的逻辑；Linux 上编译内置 `FONTCONFIG_PATH` 即 `$SYSROOT/etc`，相对 include 本就能落地 |
 | `gst-plugins-bad-0001-check-xaml-interop-header.patch` | windows | 给 WinRT d3d11 探测加头文件判定；Linux 不编译该分支 |

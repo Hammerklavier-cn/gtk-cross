@@ -251,6 +251,13 @@ cairo_win32_font_face_create_for_logfontw_hfont`；二进制实证：自建
 > fontconfig、libpng、zlib、gst-plugins-bad、shaderc、spirv-tools 均可直接
 > 应用；vulkan-loader 的 `loader_windows.c` 上下文随上游重命名
 > （`hinst` → `hinstance`）漂移，补丁 hunk 已按 1.4.363.0 更新。
+> 另有两处由新版本暴露的构建修复：libfyaml 0.9.6 的 fy-tool 静态链接需要
+> `-lm`，框架把 Linux 的 `-lm` 放在 LDFLAGS 前部、不参与对象文件之前的
+> 静态库解析，recipe 对 linux 追加 `CMAKE_C_STANDARD_LIBRARIES=-lm`；
+> DirectX-Headers 1.620.2 新增 `d3d12shader.h`，与 mingw 的 WIDL 版 guard
+> 不同会在 gst 的 d3d12 转换器里重复定义枚举，补丁让 `d3dx12_state_object.h`
+> 使用平台的 `<d3d12shader.h>`。Windows CI 同时显式安装 `flex`/`bison`
+> （gobject-introspection 的 scannerparser/scannerlexer 在 setup 阶段就要求）。
 >
 > 升级说明：本轮新增 appstream 链（libxml2/libxmlb/libfyaml/curl/appstream），
 > libadwaita 不再采用移除 appstream 的补丁（保留 `adw_*_new_from_appdata`
@@ -535,12 +542,13 @@ pick-up 在 Windows 上启动时报「无法定位程序输入点
 
 ## 运行期数据包（2026-09-27 新增）
 
-- **shared-mime-info 2.4**：`-Dupdate-mimedb=true` 在安装后生成
+- **shared-mime-info 2.5.1**：`-Dupdate-mimedb=true` 在安装后生成
   `share/mime/mime.cache`。此前 sysroot 里没有任何 mime 库，GIO 的
   `g_content_type_guess()` 基本失效（文件选择器的 MIME 过滤器、拖放类型判定、
-  默认应用查找都受影响）。自带测试 8 项全过；实测 `gio info -a
+  默认应用查找都受影响）。自带测试 17 项全过（2.5 起 xdgmime 子项目已固定
+  版本，见「版本升级说明」）；实测 `gio info -a
   standard::content-type` 的结果与 MSYS2 系统 mime 库逐项一致。
-- **adwaita-icon-theme 49.0**：`share/icons/Adwaita` 共 799 个文件（713 SVG），
+- **adwaita-icon-theme 51.0**：`share/icons/Adwaita` 共 833 个文件（717 SVG），
   post_install 用 gtk4-update-icon-cache 生成 `icon-theme.cache`。归档里的 2 个
   symlink（如 `scalable/status/folder-open.svg`）在本机无符号链接权限时由
   CPython tarfile 自身退化为"复制目标内容"（`TarFile.makelink_with_filter`），

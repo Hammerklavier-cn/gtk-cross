@@ -181,6 +181,12 @@ jobs:
             zstd
             perl
             git
+            # gobject-introspection 的 scannerparser / scannerlexer 在 meson
+            # setup 阶段就 find_program('flex', 'win_flex') 与 bison：它们是
+            # 硬依赖，不能依赖 base-devel 恰好带出。显式装 MSYS 侧的 flex/bison
+            # （不是 mingw 前缀包），保证 Windows runner 上始终可见。
+            flex
+            bison
             ${{ matrix.mprefix }}-gcc
             ${{ matrix.mprefix }}-binutils
             ${{ matrix.mprefix }}-pkgconf

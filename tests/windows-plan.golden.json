@@ -254,7 +254,9 @@
         "deps": [],
         "known_failures": [],
         "libtype": "static",
-        "patches": [],
+        "patches": [
+          "directx-headers-0001-use-platform-d3d12shader.patch"
+        ],
         "platforms": [
           "windows"
         ],
@@ -2081,7 +2083,9 @@
         "deps": [],
         "known_failures": [],
         "libtype": "static",
-        "patches": [],
+        "patches": [
+          "directx-headers-0001-use-platform-d3d12shader.patch"
+        ],
         "platforms": [
           "windows"
         ],
