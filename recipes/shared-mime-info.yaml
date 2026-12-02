@@ -3,8 +3,10 @@ version: 2.5.1
 source:
   # 官方 GitLab tag 归档。2.5 起 build-tests 依赖 subprojects/xdgmime 的
   # wrap-git（revision=master），构建期会 git clone；本项目的约定是锁定
-  # tarball、构建期不 clone 未固定版本。因此由 xdgmime recipe 固定 commit，
-  # 再经 submodules: 复制进 subprojects/xdgmime（见文件末尾），测试保持离线。
+  # tarball、构建期不 clone 未固定版本。因此 Linux 侧由 xdgmime recipe 固定
+  # commit，再经 submodules: 复制进 subprojects/xdgmime（见 linux 家族块），
+  # 测试保持离线。xdgmime 本身是 POSIX 实现（直接 include <fnmatch.h>），
+  # mingw 没有该头，Windows 侧关闭 build-tests，只构建数据与工具。
   url: https://gitlab.freedesktop.org/xdg/shared-mime-info/-/archive/2.5.1/shared-mime-info-2.5.1.tar.gz
 build: meson
 deps:
@@ -12,17 +14,12 @@ deps:
   # gio-2.0（tree-magic 测试用），glib recipe 已提供，无需单列。
   - glib
   - libxml2
-  # 测试期 subproject('xdgmime') 的固定源码来源（只提供源码，不安装）。
-  - xdgmime
-submodules:
-  subprojects/xdgmime: xdgmime
 meson:
   options:
     - -Dbuild-tools=true
     # 只用到 en/zh 等翻译产出的 freedesktop.org.xml（i18n.merge_file），
     # 构建期需要 msgfmt/itstool（宿主提供，不在 sysroot 内）
     - -Dbuild-translations=true
-    - -Dbuild-tests=true
     # 2.5 新增的 HTML 规格书目标默认 true，且把 xmlto 当必需程序（src/meson.build
     # 的 find_program 不带 required:false）。规格书不安装、也不是测试，构建机
     # 没有 xmlto/docbook-xsl，显式关闭以保持宿主依赖最小。
@@ -34,8 +31,18 @@ meson:
     # 取不到数据库，内容类型识别（文件选择器 MIME 过滤器、拖放类型判定、
     # 默认应用查找）整体失效。安装脚本用的是刚构建出的 update-mime-database。
     - -Dupdate-mimedb=true
-# 两项 Windows 专属绕过，收进 windows 家族块（Linux 上都不需要，理由见各条）。
 targets:
+  # Linux 侧跑完整测试：xdgmime 是 POSIX 实现，用固定 commit 的源码树注入
+  # subprojects/xdgmime（上游 wrap 是 revision=master 的 wrap-git）。
+  - for: [linux]
+    deps:
+      - xdgmime
+    submodules:
+      subprojects/xdgmime: xdgmime
+    meson:
+      options:
+        - -Dbuild-tests=true
+  # 两项 Windows 专属绕过，收进 windows 家族块（Linux 上都不需要，理由见各条）。
   - for: [windows]
     meson:
       # 构建期环境（框架的 meson.env，$SRC = 本包源码目录）：
@@ -54,6 +61,11 @@ targets:
       # 就能工作，不需要这个绕过。
       env:
         GETTEXTDATADIR: "$SRC/data"
+      options:
+        # 2.5 的测试子项目 xdgmime 是 POSIX-only（xdgmimeglob.c 等直接
+        # include <fnmatch.h>，mingw 不提供该头）。Windows 只构建数据与
+        # update-mime-database，测试集合由 Linux 侧 17 项覆盖。
+        - -Dbuild-tests=false
     patches:
       # CI（GitHub windows-latest）上 translations / No duplicate mime-types 两项
       # 失败（本地不可复现）。根因：这两个测试脚本的 shebang 是

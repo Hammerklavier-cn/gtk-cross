@@ -754,7 +754,9 @@ ELF 侧的等价物是 **RUNPATH**（框架已代劳，见下），`LD_LIBRARY_P
     `patches/libadwaita-0001-remove-appstream.patch` 随之彻底失去用途。
 - shared-mime-info 2.5.1 的测试通过 wrap-git 拉取 xdgmime master；仓库新增
   `xdgmime` recipe 固定到官方 commit，再由 `submodules:` 注入
-  `subprojects/xdgmime`，保持构建期完全离线、可复现。
+  `subprojects/xdgmime`，保持构建期完全离线、可复现。xdgmime 是 POSIX-only
+  （`<fnmatch.h>`），故该 recipe 与这 17 项测试只在 Linux 侧启用；Windows
+  侧用 `-Dbuild-tests=false` 只构建数据与 `update-mime-database`。
 - 变更 recipe 版本后需同步 `versions.lock.yaml`（sha256），并清空对应
   `build/<target>/<recipe>` 重建（stamp 不感知版本变化）。
 

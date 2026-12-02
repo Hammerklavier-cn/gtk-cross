@@ -247,7 +247,10 @@ cairo_win32_font_face_create_for_logfontw_hfont`；二进制实证：自建
 > Debian pool / SourceForge / codeload 直链已全部移除（GitHub runner 没有这些
 > 访问限制）。shared-mime-info 2.5.1 的测试会经 wrap-git 拉 xdgmime master；
 > 新增 `xdgmime` recipe 固定到官方仓库 commit，并用 `submodules:` 注入
-> `subprojects/xdgmime`，保持离线可复现。补丁逐一在新源码上复验：gtk、glib、
+> `subprojects/xdgmime`，保持离线可复现；xdgmime 是 POSIX-only（直接
+> `#include <fnmatch.h>`），所以它和 shared-mime-info 的 17 项测试只在
+> Linux 侧启用，Windows 侧用 `-Dbuild-tests=false` 只构建数据与工具。
+> 补丁逐一在新源码上复验：gtk、glib、
 > fontconfig、libpng、zlib、gst-plugins-bad、shaderc、spirv-tools 均可直接
 > 应用；vulkan-loader 的 `loader_windows.c` 上下文随上游重命名
 > （`hinst` → `hinstance`）漂移，补丁 hunk 已按 1.4.363.0 更新。

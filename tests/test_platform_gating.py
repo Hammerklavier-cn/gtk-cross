@@ -475,7 +475,7 @@ class PlatformsApplicability(unittest.TestCase):
         self.assertEqual(self.names_with("windows"), self.WINDOWS_ONLY)
 
     def test_linux_only_set_is_pinned(self):
-        """X 客户端栈 + GL 供给链 + TLS 后端（22 个）；改动这里必须同时说明为什么。"""
+        """X 客户端栈 + GL 供给链 + TLS 后端 + xdgmime（23 个）；改动这里必须同时说明为什么。"""
         self.assertEqual(
             self.names_with("linux"),
             {
@@ -485,6 +485,8 @@ class PlatformsApplicability(unittest.TestCase):
                 "libxdamage", "libxinerama", "libxxf86vm",
                 "libpciaccess", "libdrm", "libxshmfence", "mesa",
                 "openssl",
+                # shared-mime-info 2.5 测试 subproject（POSIX-only）
+                "xdgmime",
             },
         )
 
