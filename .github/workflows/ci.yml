@@ -171,6 +171,10 @@ jobs:
           cache: true
           # 注意：install 是折叠块标量（>-），块内的 `#` 不是注释而是字面内容，
           # 会被当作包名传给 pacman，故说明只能写在这里、不能写进块内。
+          # gobject-introspection 的 scannerparser / scannerlexer 在 meson
+          # setup 阶段就 find_program('flex', 'win_flex') 与 bison：它们是
+          # 硬依赖，不能依赖 base-devel 恰好带出。下面显式装 MSYS 侧的
+          # flex/bison（不是 mingw 前缀包），保证 Windows runner 上始终可见。
           # itstool：appstream 的 meson setup 必需（src/data/meson.build 里
           # find_program('itstool') 未找到会直接 ERROR 中止）。base-devel 与
           # gettext-tools 都不含它——本机之所以从未暴露，是因为系统恰好装了
@@ -181,10 +185,6 @@ jobs:
             zstd
             perl
             git
-            # gobject-introspection 的 scannerparser / scannerlexer 在 meson
-            # setup 阶段就 find_program('flex', 'win_flex') 与 bison：它们是
-            # 硬依赖，不能依赖 base-devel 恰好带出。显式装 MSYS 侧的 flex/bison
-            # （不是 mingw 前缀包），保证 Windows runner 上始终可见。
             flex
             bison
             ${{ matrix.mprefix }}-gcc
