@@ -1,0 +1,278 @@
+# gtk-cross action / 核心脚本的回归矩阵。
+#
+# 这里验证的是"外部消费者视角"：下载 Release 里的 sysroot、让 pkg-config
+# 找到它、并真的把 tests/libadwaita-demo 编译出来（Linux）或交叉编译一个
+# GTK 程序（Windows / mingw）。与 ci.yml（从源码构建）互补：
+#   * action-linux-arm / action-windows / action-cross-mingw / action-variant-v3
+#     走仓库根的 composite action（uses: ./）；
+#   * script-linux 直接运行 scripts/fetch-sysroot.sh，覆盖 Tangled spindle
+#     等非 GitHub CI 的消费路径（同时验证 latest 解析）。
+#
+# 依赖已发布的 Release（tag 固定为 v4.24.0-3，避免 latest 漂移）。发布新版本
+# 后更新这里的期望值即可。
+name: action-test
+
+on:
+  push:
+    paths:
+      - "action.yml"
+      - "scripts/**"
+      - "examples/**"
+      - "tests/libadwaita-demo/**"
+      - ".github/workflows/action-test.yml"
+  pull_request:
+    paths:
+      - "action.yml"
+      - "scripts/**"
+      - "examples/**"
+      - "tests/libadwaita-demo/**"
+      - ".github/workflows/action-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: action-test-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # 已发布、且本仓库 ci.yml 验证过的完整资产；换版本时同步这里。
+  # script-linux 例外：它显式用 latest，覆盖 latest 解析路径。
+  PINNED_VERSION: v4.24.0-3
+
+jobs:
+  # 直接跑脚本（不经 action.yml）：Tangled 等外部 CI 的消费路径。
+  script-linux:
+    name: script (linux-native x86_64, latest)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装构建工具
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config ninja-build meson zstd
+
+      - name: 获取 sysroot（核心脚本，模拟 GITHUB_ENV/GITHUB_OUTPUT 集成）
+        id: fetch
+        env:
+          # 脚本读取 GITHUB_TOKEN 给 API 请求认证，避免匿名限流。
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash scripts/fetch-sysroot.sh \
+            --target linux-native \
+            --version latest \
+            --out "$PWD/gtk-sysroot" \
+            --env-file "$PWD/gtk-env.sh" \
+            --github-env "$GITHUB_ENV" \
+            --github-output "$GITHUB_OUTPUT"
+          test -d gtk-sysroot/lib
+          test -f gtk-sysroot/lib/pkgconfig/gtk4.pc
+
+      - name: 校验导出的环境
+        run: |
+          set -euo pipefail
+          echo "sysroot          : ${{ steps.fetch.outputs.sysroot }}"
+          echo "asset            : ${{ steps.fetch.outputs.asset }}"
+          echo "sha256           : ${{ steps.fetch.outputs.sha256 }}"
+          echo "PKG_CONFIG_LIBDIR: $PKG_CONFIG_LIBDIR"
+          case "$PKG_CONFIG_LIBDIR" in
+            *";"*) echo "::error::Linux 宿主的 PKG_CONFIG_LIBDIR 不应使用分号"; exit 1 ;;
+          esac
+          test -n "$LD_LIBRARY_PATH"
+          pkg-config --modversion gtk4
+          pkg-config --modversion libadwaita-1
+
+      - name: 编译 libadwaita-demo
+        run: |
+          set -euo pipefail
+          cd tests/libadwaita-demo
+          meson setup builddir-action-test
+          meson compile -C builddir-action-test
+
+      - name: broadway 冒烟
+        run: |
+          set -euo pipefail
+          S="${{ steps.fetch.outputs.sysroot }}"
+          mkdir -p /tmp/bw
+          XDG_RUNTIME_DIR=/tmp/bw "$S/bin/gtk4-broadwayd" :7 &
+          server=$!
+          trap 'kill $server 2>/dev/null || true' EXIT
+          sleep 1
+          XDG_RUNTIME_DIR=/tmp/bw \
+          XDG_DATA_DIRS="$S/share" \
+          GDK_BACKEND=broadway \
+          BROADWAY_DISPLAY=:7 \
+            ./tests/libadwaita-demo/builddir-action-test/libadwaita-demo --smoke
+
+  # 走 composite action，验证 aarch64 自动选资产（auto → linux-native-aarch64）。
+  action-linux-arm:
+    name: action (auto, aarch64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装构建工具
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config ninja-build meson zstd
+
+      - name: 获取 sysroot（action）
+        id: gtk
+        uses: ./
+        with:
+          version: ${{ env.PINNED_VERSION }}
+
+      - name: 校验
+        run: |
+          set -euo pipefail
+          test "${{ steps.gtk.outputs.asset }}" = "gtk-cross-linux-native-aarch64-${{ env.PINNED_VERSION }}.tar.zst"
+          pkg-config --modversion gtk4
+          cd tests/libadwaita-demo
+          meson setup builddir-action-test
+          meson compile -C builddir-action-test
+
+  # Windows 原生消费：这是 Linux 宿主编译机无法覆盖的分支（分号分隔符）。
+  action-windows:
+    name: action (auto, windows / msys2-ucrt64)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            base-devel
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-meson
+            mingw-w64-ucrt-x86_64-ninja
+
+      - name: 获取 sysroot（action）
+        id: gtk
+        uses: ./
+        with:
+          version: ${{ env.PINNED_VERSION }}
+
+      - name: 校验分号分隔符并编译 demo（MSYS2 shell）
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          echo "sysroot          : ${{ steps.gtk.outputs.sysroot }}"
+          echo "PKG_CONFIG_LIBDIR: $PKG_CONFIG_LIBDIR"
+          case "$PKG_CONFIG_LIBDIR" in
+            *";"*) ;;
+            *) echo "::error::Windows 上 PKG_CONFIG_LIBDIR 必须以分号分隔"; exit 1 ;;
+          esac
+          pkg-config --modversion gtk4
+          cd tests/libadwaita-demo
+          meson setup builddir-action-test
+          meson compile -C builddir-action-test
+          ls builddir-action-test/*.exe
+
+  # Linux 宿主交叉消费 Windows sysroot（linux-mingw-x64 资产）。
+  action-cross-mingw:
+    name: action (linux-mingw-x64 cross)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装交叉编译器
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config zstd \
+            gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64
+
+      - name: 获取 sysroot（action）
+        id: gtk
+        uses: ./
+        with:
+          target: linux-mingw-x64
+          version: ${{ env.PINNED_VERSION }}
+
+      - name: 校验并交叉编译一个 GTK 程序
+        run: |
+          set -euo pipefail
+          echo "asset            : ${{ steps.gtk.outputs.asset }}"
+          echo "PKG_CONFIG_LIBDIR: $PKG_CONFIG_LIBDIR"
+          test "$PKG_CONFIG_ALLOW_CROSS" = "1"
+          cat > /tmp/gtk-smoke.c <<'EOF'
+          #include <gtk/gtk.h>
+          int main(void) { return gtk_init_check() ? 0 : 1; }
+          EOF
+          x86_64-w64-mingw32-gcc $(pkg-config --cflags gtk4) \
+            -c /tmp/gtk-smoke.c -o /tmp/gtk-smoke.o
+          x86_64-w64-mingw32-gcc /tmp/gtk-smoke.o $(pkg-config --libs gtk4) \
+            -o /tmp/gtk-smoke.exe
+          file /tmp/gtk-smoke.exe
+
+  # 编译参数变体：验证资产名后缀与 pkg-config 消费。
+  action-variant-v3:
+    name: action (linux-native x86_64, x86-64-v3)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装构建工具
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config zstd
+
+      - name: 获取 sysroot（action）
+        id: gtk
+        uses: ./
+        with:
+          target: linux-native-x86_64
+          variant: x86-64-v3
+          version: ${{ env.PINNED_VERSION }}
+
+      - name: 校验变体资产并编译
+        run: |
+          set -euo pipefail
+          echo "asset: ${{ steps.gtk.outputs.asset }}"
+          case "${{ steps.gtk.outputs.asset }}" in
+            *-x86-64-v3-*) ;;
+            *) echo "::error::变体资产名缺少 -x86-64-v3"; exit 1 ;;
+          esac
+          pkg-config --modversion gtk4
+          printf '#include <gtk/gtk.h>\nint main(void){return gtk_init_check()?0:1;}\n' \
+            > /tmp/gtk-smoke.c
+          gcc $(pkg-config --cflags gtk4) -c /tmp/gtk-smoke.c -o /tmp/gtk-smoke.o
+          gcc /tmp/gtk-smoke.o $(pkg-config --libs gtk4) -o /tmp/gtk-smoke
+
+  # 非法组合必须在任何网络请求之前失败。
+  negative:
+    name: negative (invalid target/variant)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: 非法组合应失败
+        run: |
+          set -euo pipefail
+          if bash scripts/fetch-sysroot.sh --target linux-native --arch aarch64 \
+              --variant x86-64-v3 --out /tmp/never --version never; then
+            echo "::error::aarch64 + x86-64-v3 应该被拒绝"; exit 1
+          fi
+          if bash scripts/fetch-sysroot.sh --target msys2-mingw64 \
+              --variant x86-64-v4 --out /tmp/never --version never; then
+            echo "::error::msys2-mingw64 + 变体应该被拒绝"; exit 1
+          fi
+          echo "非法组合均被拒绝"
