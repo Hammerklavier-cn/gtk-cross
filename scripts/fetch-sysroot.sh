@@ -210,10 +210,82 @@ file_sha256() {
     fi
 }
 
+# release 资产可能刚上传完、CDN 仍有几秒不可用；对 404 也做有限重试
+# （curl 的 --retry 默认只重试 5xx/超时）。
+fetch_url() {
+    local url=$1 out=$2 attempt
+    for attempt in 1 2 3 4; do
+        if curl_retry "$url" -o "$out"; then
+            return 0
+        fi
+        if [ "$attempt" -lt 4 ]; then
+            sleep 3
+        fi
+    done
+    return 1
+}
+
+# 资产名 = <ARCHIVE_ROOT>-<tag 中的 / 换成 ->.tar.zst
+asset_name_for_tag() {
+    printf '%s-%s.tar.zst' "$ARCHIVE_ROOT" "${1//\//-}"
+}
+
+# 从 releases JSON 里按出现顺序取出 tag_name。用 grep 而不是 JSON 解析器：
+# 只依赖字段名与取值，不受 GitHub API 的缩进/压缩格式影响。
+json_tag_names() {
+    grep -o '"tag_name"[[:space:]]*:[[:space:]]*"[^"]*"' \
+        | sed 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)"/\1/'
+}
+
+# release 是否稳定（非 draft / prerelease）且资产与 SHA256SUMS 都已上传。
+# 只看 API 元数据，避开 CDN 传播延迟。
+release_has_asset() {
+    local tag=$1 meta asset encoded
+    asset=$(asset_name_for_tag "$tag")
+    # tag 里可能有 '/'（RELEASE_TAG 允许），作为 API 路径参数必须转义。
+    encoded=$(printf '%s' "$tag" | sed 's|/|%2F|g')
+    meta=$(curl_retry "$API_URL/repos/$REPO/releases/tags/$encoded") || return 1
+    printf '%s' "$meta" | grep -q '"draft"[[:space:]]*:[[:space:]]*true' && return 1
+    printf '%s' "$meta" | grep -q '"prerelease"[[:space:]]*:[[:space:]]*true' && return 1
+    printf '%s' "$meta" | grep -qF "\"$asset\"" || return 1
+    printf '%s' "$meta" | grep -qF '"SHA256SUMS"' || return 1
+    return 0
+}
+
+resolve_tag() {
+    if [ "$VERSION" != latest ]; then
+        printf '%s' "$VERSION"
+        return 0
+    fi
+
+    local latest tag cand list
+    latest=$(curl_retry "$API_URL/repos/$REPO/releases/latest") \
+        || die "无法解析 latest release：$API_URL/repos/$REPO/releases/latest（可用 --version 固定 tag，或检查 GTK_CROSS_API_URL）"
+    tag=$(printf '%s' "$latest" | json_tag_names | sed -n '1p')
+    if [ -n "$tag" ] && release_has_asset "$tag"; then
+        printf '%s' "$tag"
+        return 0
+    fi
+
+    # 发布 job 是"先 publish、后上传资产"：latest 可能短暂（或很久）指向
+    # 一个还没有资产的 release。回退到最近一个稳定、资产齐全的版本。
+    log "latest release ${tag:-?} 的资产尚不完整，改用最近一个资产齐全的稳定 release"
+    list=$(curl_retry "$API_URL/repos/$REPO/releases?per_page=100") \
+        || die "无法列出 releases：$API_URL/repos/$REPO/releases"
+    for cand in $(printf '%s' "$list" | json_tag_names); do
+        [ "$cand" = "$tag" ] && continue
+        if release_has_asset "$cand"; then
+            printf '%s' "$cand"
+            return 0
+        fi
+    done
+    die "没有找到包含本 target/variant 资产的稳定 release；可用 --version 显式指定 tag"
+}
+
 fetch_sha() {
     local tag_safe=$1 asset=$2 tmp sha
     tmp=$(mktemp "${TMPDIR:-/tmp}/gtk-cross-sums.XXXXXX")
-    if ! curl_retry "$DOWNLOAD_URL/$tag_safe/SHA256SUMS" -o "$tmp"; then
+    if ! fetch_url "$DOWNLOAD_URL/$tag_safe/SHA256SUMS" "$tmp"; then
         rm -f "$tmp"
         die "无法下载 SHA256SUMS：$DOWNLOAD_URL/$tag_safe/SHA256SUMS"
     fi
@@ -274,7 +346,7 @@ else
         || die "解包 .tar.zst 需要 zstd（Windows 上可 choco install zstd，Linux 用发行版包管理器）"
     TMP_DIR=$(mktemp -d "$(dirname "$OUT")/.gtk-cross-download.XXXXXX")
     log "下载 $ASSET"
-    if ! curl_retry "$DOWNLOAD_URL/$TAG_SAFE/$ASSET" -o "$TMP_DIR/$ASSET"; then
+    if ! fetch_url "$DOWNLOAD_URL/$TAG_SAFE/$ASSET" "$TMP_DIR/$ASSET"; then
         die "无法下载资产：$DOWNLOAD_URL/$TAG_SAFE/$ASSET"
     fi
     ACTUAL=$(file_sha256 "$TMP_DIR/$ASSET")

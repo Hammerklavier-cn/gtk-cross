@@ -1,8 +1,9 @@
 """scripts/fetch-sysroot.sh 的回归测试。
 
-用本地伪造的 release 目录（``file://`` URL）验证消费者契约：资产命名、
-sha256 校验、幂等跳过、env 文件内容与 GITHUB_* 集成。真实资产下载不在
-单测里做——``action-test.yml`` 的矩阵在已发布的 Release 上覆盖端到端。
+用一个本地 HTTP 服务伪造 release（``http://127.0.0.1:<port>/release``）与
+GitHub API（``/api``），验证消费者契约：资产命名、sha256 校验、幂等跳过、
+env 文件内容、GITHUB_* 集成，以及 latest 在"release 已发布但资产未传完"时
+回退到上一个资产齐全的稳定版本。
 
 这些断言只对 POSIX 宿主成立（脚本内部按 Windows/Git-Bash 分支处理路径），
 Windows 上由 action-test 的 windows job 覆盖。
@@ -10,18 +11,37 @@ Windows 上由 action-test 的 windows job 覆盖。
 
 from __future__ import annotations
 
+import functools
 import hashlib
+import json
 import os
 import platform
 import shutil
 import subprocess
 import tarfile
 import tempfile
+import threading
 import unittest
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "fetch-sysroot.sh"
+REPO = "Hammerklavier-cn/gtk-cross"
+
+
+class _QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *args):  # noqa: D102 - 静默测试输出
+        pass
+
+    def translate_path(self, path):
+        # 脚本请求 /releases?per_page=100；把该端点映射到 releases.json
+        # （同一目录下还要保留 releases/latest 与 releases/tags/<tag>）。
+        resolved = super().translate_path(path)
+        if urlsplit(path).path.rstrip("/").endswith("/releases"):
+            return resolved + ".json"
+        return resolved
 
 
 def _host_arch() -> str:
@@ -40,6 +60,14 @@ class FetchSysrootScriptTest(unittest.TestCase):
             self.skipTest("需要 zstd 生成伪造归档")
         self.tmp = Path(tempfile.mkdtemp(prefix="gtkcross-fetch-"))
         self.addCleanup(shutil.rmtree, self.tmp, True)
+
+        handler = functools.partial(_QuietHandler, directory=str(self.tmp))
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.base_url = f"http://127.0.0.1:{self.server.server_address[1]}"
+
         self.arch = _host_arch()
         self.tag = "v9.9.9-1"
         self.root = f"gtk-cross-linux-native-{self.arch}"
@@ -69,9 +97,48 @@ class FetchSysrootScriptTest(unittest.TestCase):
         (tag_dir / "SHA256SUMS").write_text(f"{sha}  {asset}\n")
         return sha
 
+    def _api_path(self, *parts: str) -> Path:
+        return self.tmp.joinpath("api", "repos", *REPO.split("/"), *parts)
+
+    def write_latest(self, tag: str) -> None:
+        path = self._api_path("releases", "latest")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"tag_name": tag}, indent=2))
+
+    def write_release_list(self, tags: list[str]) -> None:
+        path = self._api_path("releases.json")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps([{"tag_name": t} for t in tags], indent=2),
+            encoding="utf-8",
+        )
+
+    def write_release_meta(
+        self,
+        tag: str,
+        assets: list[str],
+        *,
+        draft: bool = False,
+        prerelease: bool = False,
+    ) -> None:
+        path = self._api_path("releases", "tags", tag)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps(
+                {
+                    "tag_name": tag,
+                    "draft": draft,
+                    "prerelease": prerelease,
+                    "assets": [{"name": name} for name in assets],
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+
     def run_script(self, *args: str, env_extra: dict | None = None):
         env = os.environ.copy()
-        env["GTK_CROSS_DOWNLOAD_URL"] = self.release.as_uri()
+        env["GTK_CROSS_DOWNLOAD_URL"] = f"{self.base_url}/release"
         env.pop("GITHUB_TOKEN", None)
         env.pop("GTK_CROSS_TOKEN", None)
         if env_extra:
@@ -176,10 +243,8 @@ class FetchSysrootScriptTest(unittest.TestCase):
                 )
 
     def test_latest_resolution_via_api(self):
-        api = self.tmp / "api"
-        latest = api / "repos" / "Hammerklavier-cn" / "gtk-cross" / "releases" / "latest"
-        latest.parent.mkdir(parents=True)
-        latest.write_text('{"tag_name": "%s"}' % self.tag)
+        self.write_latest(self.tag)
+        self.write_release_meta(self.tag, [self.asset, "SHA256SUMS"])
         out = self.tmp / "sysroot-latest"
         env_file = self.tmp / "gtk-env-latest.sh"
         r = self.run_script(
@@ -187,9 +252,36 @@ class FetchSysrootScriptTest(unittest.TestCase):
             "--version", "latest",
             "--out", str(out),
             "--env-file", str(env_file),
-            env_extra={"GTK_CROSS_API_URL": api.as_uri()},
+            env_extra={"GTK_CROSS_API_URL": f"{self.base_url}/api"},
         )
         self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(f"GTK_CROSS_VERSION='{self.tag}'", env_file.read_text())
+
+    def test_latest_falls_back_to_release_with_assets(self):
+        # 模拟 release job 先 publish、后上传资产：latest 指向没有资产的
+        # v9.9.9-2，列表里还有一个资产齐全的 prerelease，最后才是稳定且
+        # 资产齐全的 v9.9.9-1。
+        broken = "v9.9.9-2"
+        pre = "v9.9.9-pre"
+        self.write_latest(broken)
+        self.write_release_list([broken, pre, self.tag])
+        self.write_release_meta(broken, ["other-asset.tar.zst", "SHA256SUMS"])
+        self.write_release_meta(
+            pre,
+            [f"{self.root}-{pre}.tar.zst", "SHA256SUMS"],
+            prerelease=True,
+        )
+        self.write_release_meta(self.tag, [self.asset, "SHA256SUMS"])
+        env_file = self.tmp / "gtk-env-fallback.sh"
+        r = self.run_script(
+            "--target", f"linux-native-{self.arch}",
+            "--version", "latest",
+            "--out", str(self.tmp / "sysroot-fallback"),
+            "--env-file", str(env_file),
+            env_extra={"GTK_CROSS_API_URL": f"{self.base_url}/api"},
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("资产尚不完整", r.stderr)
         self.assertIn(f"GTK_CROSS_VERSION='{self.tag}'", env_file.read_text())
 
     def test_resolve_only_prints_contract(self):
@@ -264,15 +356,17 @@ class FetchSysrootScriptTest(unittest.TestCase):
         )
         self.assertEqual(gh_path.read_text().strip(), f"{out}/bin")
 
-    def test_cross_target_sets_allow_cross(self):
-        # 伪造一个 linux-aarch64 资产：Linux 宿主上它一定是 cross。
-        root = "gtk-cross-linux-aarch64"
+    def test_cross_arch_sets_allow_cross(self):
+        # 目标架构与宿主不同：一定是 cross，与环境无关（aarch64 runner 上也成立）。
+        other = "aarch64" if self.arch == "x86_64" else "x86_64"
+        root = f"gtk-cross-linux-native-{other}"
         asset = f"{root}-{self.tag}.tar.zst"
         sha = self._make_release(self.tag, asset, root)
         out = self.tmp / "sysroot-cross"
         env_file = self.tmp / "gtk-env-cross.sh"
         r = self.run_script(
-            "--target", "linux-aarch64",
+            "--target", "linux-native",
+            "--arch", other,
             "--version", self.tag,
             "--out", str(out),
             "--env-file", str(env_file),
