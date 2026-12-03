@@ -1,0 +1,68 @@
+# 在 Tangled spindle 上消费 gtk-cross 发布的 sysroot。
+#
+# Tangled 的流水线没有 GitHub Actions 的 `uses:`，steps 就是 bash 命令，
+# 所以这里直接使用与 GitHub composite action 相同的核心脚本
+# (scripts/fetch-sysroot.sh)。脚本按 action-v1 tag 拉取，钉 tag 即钉版本。
+#
+# 把本文件复制到你的仓库的 .tangled/workflows/gtk.yml。
+# nixery 引擎每步是一个全新容器：sysroot 与 env 文件都放在 workspace 里，
+# 后续步骤必须重新 `source` 环境文件（环境变量不跨步保留）。
+when:
+  - event: push
+    branch: main
+
+engine: nixery
+
+dependencies:
+  nixpkgs:
+    - curl
+    - zstd
+    - gnutar
+    - gzip
+    - coreutils
+    - pkg-config
+    - meson
+    - ninja
+    - gcc
+
+environment:
+  # 钉住版本以保证可复现；改成 latest 会每次解析最新 release。
+  GTK_CROSS_VERSION: "v4.24.0-3"
+
+steps:
+  - name: 获取 GTK sysroot
+    command: |
+      set -euo pipefail
+      curl -fsSL \
+        "https://raw.githubusercontent.com/Hammerklavier-cn/gtk-cross/action-v1/scripts/fetch-sysroot.sh" \
+        -o fetch-sysroot.sh
+      bash fetch-sysroot.sh \
+        --target linux-native \
+        --version "$GTK_CROSS_VERSION" \
+        --out "$PWD/gtk-sysroot" \
+        --env-file "$PWD/gtk-env.sh"
+
+  - name: 验证 sysroot 可被 pkg-config 消费
+    command: |
+      set -euo pipefail
+      . ./gtk-env.sh
+      pkg-config --modversion gtk4
+      pkg-config --modversion libadwaita-1
+
+  - name: 构建示例程序
+    command: |
+      set -euo pipefail
+      . ./gtk-env.sh
+      meson setup builddir
+      meson compile -C builddir
+
+# 缓存解包后的 sysroot（脚本自身也幂等：sha256 标记命中时不会重下载）。
+# 需要钉版本时，也可以把版本写进一个文件并用 hash 让改动自动失效，例如：
+#   cache:
+#     - key: gtk-cross-sysroot
+#       hash: [.gtk-cross-version]
+#       paths: [gtk-sysroot]
+cache:
+  - key: gtk-cross-sysroot
+    paths:
+      - gtk-sysroot
