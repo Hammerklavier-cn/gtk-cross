@@ -286,6 +286,73 @@ python -m gtkcross export -t linux-native \
 导出只重定位 pkg-config 元数据（`.pc`）；`lib/cmake/*.cmake` 与 libtool `.la`
 里的绝对路径不会改写，这个归档的消费面是 pkg-config（meson / cargo）。
 
+## 在其它项目中使用（GitHub Actions / Tangled）
+
+发布资产可以直接被外部项目消费。仓库根提供 composite action，核心逻辑在
+`scripts/fetch-sysroot.sh`——同一份脚本也被 Tangled spindle 等非 GitHub CI
+直接使用，两边的资产命名、校验与解包行为完全一致。
+
+### GitHub Actions
+
+```yaml
+- uses: Hammerklavier-cn/gtk-cross@action-v1
+  id: gtk
+  with:
+    target: auto      # Linux runner → linux-native-<arch>；Windows runner → msys2-ucrt64
+    variant: ""       # 可选 x86-64-v3 / x86-64-v4（仅 msys2-ucrt64 与 linux-native-x86_64）
+    version: latest   # 或钉某个 release tag
+- run: pkg-config --modversion gtk4
+```
+
+`target` 还接受 `msys2-mingw64`、`linux-native-x86_64`、`linux-native-aarch64`、
+`linux-mingw-x64`、`linux-aarch64`；`linux-native` 可按 `arch` 推导。action 会：
+
+- 按 runner 的 OS/架构自动选资产，并用 release 的 `SHA256SUMS` 校验；
+- 把解包后的 sysroot 缓存到 `actions/cache`（key 含 sha256，资产被更新时缓存自动失效）；
+- 导出 `PKG_CONFIG_LIBDIR`（**Windows 上用分号**）、清空 `PKG_CONFIG_PATH`、
+  cross 组合设 `PKG_CONFIG_ALLOW_CROSS=1`、原生 Linux 前置 `LD_LIBRARY_PATH`、
+  原生 Windows 把 `<sysroot>/bin` 加入 `PATH`（cross 产物不设运行期路径）；
+- 输出 `sysroot` / `version` / `asset` / `sha256` / `archive_root` / `env_file`。
+
+严格可复现的消费者请把 `@action-v1` 钉成完整 commit SHA。action 使用
+`action-v*` 这类浮动 tag，**不匹配**发布 CI 的 `v*` tag 过滤器，所以移动它
+不会触发一次完整的 sysroot 构建。
+
+### Tangled（spindle）
+
+Tangled 的流水线没有 `uses:`，用同一个脚本即可（完整示例见
+[`examples/tangled/gtk.yml`](examples/tangled/gtk.yml)）：
+
+```yaml
+engine: nixery
+dependencies:
+  nixpkgs: [curl, zstd, gnutar, coreutils, pkg-config, meson, ninja, gcc]
+steps:
+  - name: 获取 GTK sysroot
+    command: |
+      curl -fsSL https://raw.githubusercontent.com/Hammerklavier-cn/gtk-cross/action-v1/scripts/fetch-sysroot.sh -o fetch-sysroot.sh
+      bash fetch-sysroot.sh --target linux-native --version v4.24.0-3 \
+        --out "$PWD/gtk-sysroot" --env-file "$PWD/gtk-env.sh"
+  - name: 构建
+    command: |
+      . ./gtk-env.sh
+      meson setup builddir && meson compile -C builddir
+```
+
+nixery 引擎每步是一个全新容器：sysroot 与 env 文件都放在 workspace，后续步骤
+必须重新 `source`。脚本是幂等的（`.gtk-cross-sha256` 命中即跳过下载），配合
+spindle 的 `cache:` 可以直接复用解包目录。
+
+### 限制
+
+- cross 资产（`linux-mingw-x64`、`linux-aarch64`、`*-x86-64-v4`）不含
+  GIR/typelib，也不含测试程序；需要 introspection 的消费者请用同 OS/ABI 的
+  原生基线资产。
+- `linux-mingw-x64` 的 `bin/` 不含 MSYS2 运行库（`libstdc++-6.dll` 等），
+  交叉链接出的程序运行时要用构建它的同一套 mingw-w64 工具链运行库；Windows
+  原生 `msys2-*` 资产已自带。
+- Windows runner 上 action 会在缺少时用 choco 安装 `zstd`。
+
 ## recipe 的平台门控（targets: 选择器）
 
 Windows 专属的补丁、构建选项、依赖、测试环境**不再全局启用**：recipe 的
@@ -597,6 +664,9 @@ recipes/platform-notes.md   每项按平台归属的判断依据（门控决策�
 patches/*.patch             recipe 源码补丁（解包后自动应用）
 patches/README.md           补丁的平台归属清单（哪些只挂 windows 家族块）
 gtkcross/                   Python 框架（config/recipe/resolver/download/toolchain/engines/builder/events/cli）
+action.yml                  消费 Release 资产的 composite action（其它项目 uses: 本仓库）
+scripts/fetch-sysroot.sh    可移植下载/校验/解包脚本（action 与 Tangled 共用）
+examples/tangled/gtk.yml    Tangled spindle 消费示例
 tests/                      C 冒烟程序 + libadwaita-demo + Windows 计划快照与门控单测
 versions.lock.yaml          sha256 版本锁定（首次 fetch 自动锁定，换源需手动改）
 gtkcross-build.log          最近一次 build 的完整输出（含 bash/cmake 等子进程输出）

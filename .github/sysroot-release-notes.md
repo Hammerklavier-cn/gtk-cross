@@ -65,3 +65,27 @@ v3 由 Windows 原生构建产出；x86-64-v4 由同一 Windows 宿主上的
 
 导出只重定位 pkg-config 元数据；`lib/cmake/*.cmake` 与 libtool `.la` 中的
 绝对路径不会改写，这个归档的消费面是 pkg-config（meson / cargo）。
+
+## 在 CI 中消费
+
+GitHub Actions（composite action：自动选资产、sha256 校验、缓存、导出环境）：
+
+```yaml
+- uses: Hammerklavier-cn/gtk-cross@action-v1
+  with:
+    target: auto        # Linux → linux-native-<arch>；Windows → msys2-ucrt64
+    variant: ""         # 可选 x86-64-v3 / x86-64-v4
+    version: latest     # 或钉某个 tag
+```
+
+Tangled spindle 等没有 `uses:` 的 CI 直接用核心脚本（钉 `action-v1` tag）：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Hammerklavier-cn/gtk-cross/action-v1/scripts/fetch-sysroot.sh -o fetch-sysroot.sh
+bash fetch-sysroot.sh --target linux-native --version <tag> \
+  --out "$PWD/gtk-sysroot" --env-file "$PWD/gtk-env.sh"
+. ./gtk-env.sh
+```
+
+脚本用本 Release 的 `SHA256SUMS` 校验，解包幂等；完整用法与限制见 README
+「在其它项目中使用（GitHub Actions / Tangled）」。

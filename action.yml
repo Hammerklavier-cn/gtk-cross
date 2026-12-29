@@ -1,0 +1,192 @@
+# gtk-cross sysroot action
+#
+# 下载本仓库 Release 里的可重定位 GTK4 / libadwaita sysroot，并把 pkg-config
+# 环境导出给后续步骤。核心逻辑在 scripts/fetch-sysroot.sh（同一份脚本也被
+# Tangled spindle 等其它 CI 直接使用），这里只做 GitHub 特有的三件事：
+#   * 解析 latest / 资产名（供缓存 key 使用）
+#   * actions/cache
+#   * 写入 GITHUB_ENV / GITHUB_PATH / step outputs
+name: gtk-cross sysroot
+description: 下载 gtk-cross 发布的 GTK4/libadwaita sysroot，并导出 pkg-config 环境
+author: Hammerklavier-cn
+branding:
+  icon: package
+  color: blue
+
+inputs:
+  target:
+    description: >-
+      auto（按 runner 推断：Linux→linux-native-<arch>，Windows→msys2-ucrt64）、
+      msys2-mingw64、msys2-ucrt64、linux-native、linux-native-x86_64、
+      linux-native-aarch64、linux-mingw-x64、linux-aarch64
+    required: false
+    default: auto
+  arch:
+    description: "auto | x86_64 | aarch64；只对 target=linux-native 有意义"
+    required: false
+    default: auto
+  variant:
+    description: "留空（基线）| x86-64-v3 | x86-64-v4；只支持 msys2-ucrt64 与 linux-native(x86_64)"
+    required: false
+    default: ""
+  version:
+    description: release tag，默认 latest
+    required: false
+    default: latest
+  cache:
+    description: 是否用 actions/cache 缓存解包后的 sysroot
+    required: false
+    default: "true"
+  path:
+    description: 解包父目录（留空 = $RUNNER_TEMP/gtk-cross）
+    required: false
+    default: ""
+  setup-env:
+    description: 是否把 PKG_CONFIG_LIBDIR 等写入 GITHUB_ENV / GITHUB_PATH
+    required: false
+    default: "true"
+  repository:
+    description: 发布 sysroot 的仓库（fork / 镜像时覆盖）
+    required: false
+    default: Hammerklavier-cn/gtk-cross
+  github-token:
+    description: 解析 latest 与下载 Release 资产用的 token（默认 github.token）
+    required: false
+    default: ""
+
+outputs:
+  sysroot:
+    description: 解包后的 sysroot 绝对路径
+    value: ${{ steps.fetch.outputs.sysroot }}
+  version:
+    description: 实际使用的 release tag
+    value: ${{ steps.fetch.outputs.version }}
+  asset:
+    description: 下载的资产文件名
+    value: ${{ steps.fetch.outputs.asset }}
+  sha256:
+    description: 资产 sha256
+    value: ${{ steps.fetch.outputs.sha256 }}
+  archive_root:
+    description: 归档顶层目录名（= 解包后的目录名）
+    value: ${{ steps.fetch.outputs.archive_root }}
+  env_file:
+    description: 生成的可 source 环境文件路径
+    value: ${{ steps.fetch.outputs.env_file }}
+  pkg_config_libdir:
+    description: 导出的 PKG_CONFIG_LIBDIR
+    value: ${{ steps.fetch.outputs.pkg_config_libdir }}
+
+runs:
+  using: composite
+  steps:
+    # 默认路径在步骤里计算：action.yml 的 input default 不适合放表达式。
+    - name: 规范化路径
+      id: paths
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs['path'] }}
+      run: |
+        set -euo pipefail
+        if [ -n "$INPUT_PATH" ]; then
+          base="$INPUT_PATH"
+        else
+          base="${RUNNER_TEMP:?RUNNER_TEMP 未设置}/gtk-cross"
+        fi
+        if [ "${RUNNER_OS:-}" = Windows ]; then
+          base=$(cygpath -u "$base")
+        fi
+        mkdir -p "$base"
+        echo "base=$base" >> "$GITHUB_OUTPUT"
+        if [ "${RUNNER_OS:-}" = Windows ]; then
+          echo "cache_base=$(cygpath -w "$base")" >> "$GITHUB_OUTPUT"
+        else
+          echo "cache_base=$base" >> "$GITHUB_OUTPUT"
+        fi
+
+    # Windows runner 不保证有 zstd。脚本会给出清晰报错，这里提前装好；
+    # 只在 runner 是 Windows 时执行，且是幂等的。
+    - name: 确保 zstd（Windows）
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        set -euo pipefail
+        if command -v zstd >/dev/null 2>&1; then
+          zstd --version
+          exit 0
+        fi
+        choco install zstd -y --no-progress
+        export PATH="/c/ProgramData/chocolatey/bin:$PATH"
+        # choco 的 shim 目录通常本来就在 PATH 里；显式追加是为了自托管 runner。
+        echo "C:\\ProgramData\\chocolatey\\bin" >> "$GITHUB_PATH"
+        zstd --version
+
+    # 先解析出 tag/资产名/sha256：缓存 key 需要它们，且 latest 每次可能不同。
+    - name: 解析 release 资产
+      id: resolve
+      shell: bash
+      env:
+        INPUT_TARGET: ${{ inputs['target'] }}
+        INPUT_ARCH: ${{ inputs['arch'] }}
+        INPUT_VARIANT: ${{ inputs['variant'] }}
+        INPUT_VERSION: ${{ inputs['version'] }}
+        INPUT_REPOSITORY: ${{ inputs['repository'] }}
+        INPUT_TOKEN: ${{ inputs['github-token'] || github.token }}
+      run: |
+        set -euo pipefail
+        action_path="$GITHUB_ACTION_PATH"
+        if [ "${RUNNER_OS:-}" = Windows ]; then
+          action_path=$(cygpath -u "$action_path")
+        fi
+        bash "$action_path/scripts/fetch-sysroot.sh" --resolve-only \
+          --target "$INPUT_TARGET" \
+          --arch "$INPUT_ARCH" \
+          --variant "$INPUT_VARIANT" \
+          --version "$INPUT_VERSION" \
+          --repo "$INPUT_REPOSITORY" \
+          --token "$INPUT_TOKEN" \
+          --github-output "$GITHUB_OUTPUT"
+
+    - name: 恢复缓存的 sysroot
+      if: inputs['cache'] == 'true'
+      uses: actions/cache@v4
+      with:
+        # cache_base 在 Windows 上是原生路径（D:\...）；混用 '/' 由 Node 处理。
+        path: ${{ steps.paths.outputs.cache_base }}/${{ steps.resolve.outputs.archive_root }}
+        key: gtk-cross-${{ steps.resolve.outputs.asset }}-${{ steps.resolve.outputs.sha256 }}-${{ runner.os }}-${{ runner.arch }}
+
+    # 缓存命中时脚本检测到 .gtk-cross-sha256 标记会直接跳过下载，只重写环境。
+    - name: 下载并解包 sysroot
+      id: fetch
+      shell: bash
+      env:
+        INPUT_TARGET: ${{ inputs['target'] }}
+        INPUT_ARCH: ${{ inputs['arch'] }}
+        INPUT_VARIANT: ${{ inputs['variant'] }}
+        INPUT_REPOSITORY: ${{ inputs['repository'] }}
+        INPUT_TOKEN: ${{ inputs['github-token'] || github.token }}
+        INPUT_SETUP_ENV: ${{ inputs['setup-env'] }}
+        RESOLVED_TAG: ${{ steps.resolve.outputs.tag }}
+        OUT_DIR: ${{ steps.paths.outputs.base }}/${{ steps.resolve.outputs.archive_root }}
+        ENV_FILE: ${{ steps.paths.outputs.base }}/gtk-env.sh
+      run: |
+        set -euo pipefail
+        action_path="$GITHUB_ACTION_PATH"
+        if [ "${RUNNER_OS:-}" = Windows ]; then
+          action_path=$(cygpath -u "$action_path")
+        fi
+        gh_env_args=()
+        if [ "$INPUT_SETUP_ENV" = "true" ]; then
+          gh_env_args=(--github-env "$GITHUB_ENV" --github-path "$GITHUB_PATH")
+        fi
+        bash "$action_path/scripts/fetch-sysroot.sh" \
+          --target "$INPUT_TARGET" \
+          --arch "$INPUT_ARCH" \
+          --variant "$INPUT_VARIANT" \
+          --version "$RESOLVED_TAG" \
+          --repo "$INPUT_REPOSITORY" \
+          --token "$INPUT_TOKEN" \
+          --out "$OUT_DIR" \
+          --env-file "$ENV_FILE" \
+          --github-output "$GITHUB_OUTPUT" \
+          "${gh_env_args[@]+"${gh_env_args[@]}"}"
